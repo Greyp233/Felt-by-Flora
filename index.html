@@ -1,0 +1,2355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Felt by Flora</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+
+    <style>
+        * { box-sizing: border-box; user-select: none; }
+        html, body {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; background-color: #05090e;
+            font-family: 'IBM Plex Mono', monospace; color: #dbe9f4;
+        }
+
+        #glcanvas {
+            display: block; width: 100vw; height: 100vh;
+            position: fixed; top: 0; left: 0; z-index: 10;
+            cursor: grab;
+        }
+        #glcanvas.grabbing { cursor: grabbing; }
+        #glcanvas.in-pavilion { cursor: default; }
+        #glcanvas.interactive-hover { cursor: pointer; }
+
+        #error-overlay {
+            display: none; position: fixed; inset: 0; z-index: 9999;
+            background: rgba(4, 7, 11, 0.95); color: #ff6666; padding: 24px;
+            font-family: 'IBM Plex Mono', monospace; font-size: 13px;
+            white-space: pre-wrap; word-wrap: break-word; overflow-y: auto;
+        }
+
+        /* Opening Pavilion Cue */
+        #opening-prompt {
+            position: fixed; left: 50%; bottom: 40px;
+            transform: translateX(-50%) translateY(10px);
+            z-index: 25; display: flex; flex-direction: column; align-items: center; gap: 8px;
+            opacity: 0; pointer-events: none;
+            transition: opacity 1.15s ease, transform 1.15s ease;
+            cursor: pointer;
+        }
+        #opening-prompt.visible { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
+        #opening-prompt.dismissed { opacity: 0; transform: translateX(-50%) translateY(6px); pointer-events: none; }
+        .prompt-beacon {
+            width: 7px; height: 7px; border: 1px solid rgba(235, 206, 158, 0.92);
+            transform: rotate(45deg); animation: beaconBreath 2.8s ease-in-out infinite;
+        }
+        @keyframes beaconBreath {
+            0%, 100% { opacity: 0.35; transform: rotate(45deg) scale(0.85); }
+            50% { opacity: 1.0; transform: rotate(45deg) scale(1.18); }
+        }
+        .prompt-primary {
+            font-family: 'Instrument Serif', Georgia, serif; font-style: italic;
+            font-size: 24px; letter-spacing: 0.06em; color: rgba(248, 245, 238, 0.96);
+            text-shadow: 0 2px 16px rgba(5, 10, 16, 0.85); line-height: 1.1;
+        }
+        .prompt-sub {
+            font-family: 'IBM Plex Mono', monospace; font-size: 9px; letter-spacing: 0.28em;
+            color: rgba(226, 200, 154, 0.88); text-transform: uppercase;
+            text-shadow: 0 1px 10px rgba(5, 10, 16, 0.88); padding-left: 0.28em;
+        }
+        #opening-prompt:hover .prompt-primary { color: #ffffff; }
+
+        /* Clean Frosted-Glass Statement Window (Click background to close) */
+        #notice-overlay {
+            position: fixed; inset: 0; z-index: 60;
+            background: rgba(12, 20, 30, 0.10);
+            display: flex; align-items: center; justify-content: center;
+            padding: 32px;
+            opacity: 0; pointer-events: none;
+            transition: opacity 0.34s ease;
+            cursor: pointer;
+        }
+        #notice-overlay.open { opacity: 1; pointer-events: auto; }
+
+        .notice-outer {
+            position: relative;
+            width: min(820px, calc(100vw - 48px));
+            max-height: calc(100vh - 64px);
+            padding: 26px;
+            background: linear-gradient(
+                135deg,
+                rgba(222, 230, 236, 0.54) 0%,
+                rgba(186, 202, 218, 0.42) 48%,
+                rgba(224, 212, 196, 0.52) 100%
+            );
+            backdrop-filter: blur(20px) saturate(1.08);
+            -webkit-backdrop-filter: blur(20px) saturate(1.08);
+            border: 1px solid rgba(246, 250, 255, 0.56);
+            box-shadow: 0 28px 72px rgba(6, 14, 24, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.46);
+            display: flex; flex-direction: column;
+            transform: translateY(10px) scale(0.985);
+            transition: transform 0.34s ease;
+            cursor: default;
+        }
+        #notice-overlay.open .notice-outer { transform: translateY(0) scale(1); }
+
+        .notice-inner {
+            position: relative;
+            overflow-y: auto;
+            padding: 48px 54px 46px;
+            background: linear-gradient(
+                155deg,
+                rgba(38, 52, 68, 0.84) 0%,
+                rgba(28, 39, 54, 0.90) 54%,
+                rgba(46, 54, 68, 0.84) 100%
+            );
+            border: 1px solid rgba(235, 244, 252, 0.32);
+            box-shadow: inset 0 0 44px rgba(8, 16, 28, 0.26);
+            scrollbar-width: thin;
+            scrollbar-color: rgba(214, 230, 245, 0.32) transparent;
+        }
+        .notice-inner::-webkit-scrollbar { width: 6px; }
+        .notice-inner::-webkit-scrollbar-track { background: transparent; }
+        .notice-inner::-webkit-scrollbar-thumb { background: rgba(214, 230, 245, 0.28); }
+        .notice-inner::-webkit-scrollbar-thumb:hover { background: rgba(214, 230, 245, 0.50); }
+
+        .notice-inner::before,
+        .notice-inner::after {
+            content: ''; position: absolute; width: 14px; height: 14px; pointer-events: none;
+        }
+        .notice-inner::before {
+            top: 14px; left: 14px;
+            border-top: 1px solid rgba(235, 244, 252, 0.58);
+            border-left: 1px solid rgba(235, 244, 252, 0.58);
+        }
+        .notice-inner::after {
+            bottom: 14px; right: 14px;
+            border-bottom: 1px solid rgba(235, 244, 252, 0.58);
+            border-right: 1px solid rgba(235, 244, 252, 0.58);
+        }
+
+        .notice-title {
+            font-family: 'Instrument Serif', Georgia, serif;
+            font-weight: 400;
+            font-size: clamp(38px, 4.4vw, 52px);
+            letter-spacing: 0.02em;
+            line-height: 1.04;
+            color: #f5f3ee;
+            margin: 0 0 22px;
+            user-select: text;
+        }
+        .notice-rule {
+            width: 56px;
+            height: 1px;
+            background: rgba(235, 244, 252, 0.34);
+            margin-bottom: 26px;
+        }
+
+        .notice-body { position: relative; z-index: 2; user-select: text; }
+        .notice-body p {
+            font-family: 'Newsreader', Georgia, serif;
+            font-size: 18px; line-height: 1.85;
+            color: rgba(238, 243, 248, 0.92);
+            margin: 0 0 20px; user-select: text;
+        }
+        .notice-body p:last-child { margin-bottom: 0; }
+        .notice-body em { font-style: italic; color: #f6ead4; }
+
+        #portal-flash {
+            position: fixed; inset: 0; z-index: 40; pointer-events: none;
+            background: radial-gradient(circle at center, rgba(232, 246, 255, 0.88), rgba(32, 62, 102, 0.90) 65%, #060d17 100%);
+            opacity: 0; transition: opacity 0.28s ease;
+        }
+        #portal-flash.active { opacity: 1; }
+
+        /* Floating Portal Overlay (Click empty space around stage to exit) */
+        #portal-overlay {
+            position: fixed; inset: 0; z-index: 50;
+            background: rgba(8, 14, 22, 0.14);
+            display: flex; align-items: center; justify-content: center;
+            padding: 36px;
+            opacity: 0; pointer-events: none;
+            transition: opacity 0.36s ease;
+            cursor: pointer;
+        }
+        #portal-overlay.open { opacity: 1; pointer-events: auto; }
+        #portal-overlay.full-transparent { padding: 0; background: transparent; }
+
+        #portal-stage-frame {
+            position: relative;
+            display: flex; align-items: center; justify-content: center;
+            cursor: default;
+            transform: translateY(10px) scale(0.985);
+            transition: transform 0.36s ease, width 0.28s ease, height 0.28s ease;
+        }
+        #portal-overlay.open #portal-stage-frame {
+            transform: translateY(0) scale(1);
+        }
+
+        /* Portal 01: Full-viewport transparent layer so page-1 handles 2-level click-outside */
+        #portal-stage-frame.mode-transparent-page {
+            width: 100vw;
+            height: 100vh;
+            padding: 0;
+            background: transparent;
+            border: none;
+            box-shadow: none;
+        }
+
+        /* Portal 03 (Video) & Portal 05 (page2.html): Architectural frosted-glass floating window */
+        #portal-stage-frame.mode-frosted-page {
+            width: min(1040px, 82vw);
+            height: min(680px, 80vh);
+            padding: 18px;
+            background: linear-gradient(
+                135deg,
+                rgba(222, 230, 236, 0.50) 0%,
+                rgba(186, 202, 218, 0.38) 48%,
+                rgba(224, 212, 196, 0.48) 100%
+            );
+            backdrop-filter: blur(18px) saturate(1.08);
+            -webkit-backdrop-filter: blur(18px) saturate(1.08);
+            border: 1px solid rgba(246, 250, 255, 0.54);
+            box-shadow: 0 28px 72px rgba(6, 14, 24, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.46);
+        }
+
+        #portal-stage-frame.mode-frosted-video {
+            width: min(920px, 80vw);
+            aspect-ratio: 16 / 9;
+            max-height: 78vh;
+            padding: 18px;
+            background: linear-gradient(
+                135deg,
+                rgba(222, 230, 236, 0.50) 0%,
+                rgba(186, 202, 218, 0.38) 48%,
+                rgba(224, 212, 196, 0.48) 100%
+            );
+            backdrop-filter: blur(18px) saturate(1.08);
+            -webkit-backdrop-filter: blur(18px) saturate(1.08);
+            border: 1px solid rgba(246, 250, 255, 0.54);
+            box-shadow: 0 28px 72px rgba(6, 14, 24, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.46);
+        }
+
+        .portal-inner-cavity {
+            position: relative;
+            width: 100%; height: 100%;
+            overflow: hidden;
+            display: flex; align-items: center; justify-content: center;
+        }
+        #portal-stage-frame.mode-frosted-page .portal-inner-cavity,
+        #portal-stage-frame.mode-frosted-video .portal-inner-cavity {
+            background: rgba(12, 18, 26, 0.78);
+            border: 1px solid rgba(235, 244, 252, 0.32);
+        }
+
+        #portal-iframe {
+            width: 100%; height: 100%;
+            border: none; display: none;
+            background: transparent;
+        }
+
+        #portal-video {
+            width: 100%; height: 100%;
+            object-fit: contain;
+            display: none;
+            background: #060a0f;
+            outline: none;
+        }
+
+        #portal-video-missing {
+            display: none;
+            padding: 28px 36px;
+            text-align: center;
+            color: rgba(238, 243, 248, 0.88);
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 11px;
+            letter-spacing: 0.14em;
+            line-height: 1.9;
+        }
+        #portal-video-missing strong {
+            display: block;
+            font-family: 'Instrument Serif', Georgia, serif;
+            font-weight: 400;
+            font-size: 28px;
+            letter-spacing: 0.03em;
+            color: #f5f3ee;
+            margin-bottom: 10px;
+        }
+
+        @media (max-width: 700px) {
+            #notice-overlay, #portal-overlay { padding: 16px; }
+            #portal-overlay.full-transparent { padding: 0; }
+            .notice-outer { width: 100%; padding: 14px; }
+            .notice-inner { padding: 32px 24px; }
+            .notice-body p { font-size: 16px; line-height: 1.76; }
+            #portal-stage-frame.mode-transparent-page { width: 100vw; height: 100vh; }
+            #portal-stage-frame.mode-frosted-page { width: 92vw; height: 78vh; padding: 12px; }
+            #portal-stage-frame.mode-frosted-video { width: 92vw; padding: 12px; }
+        }
+    </style>
+</head>
+<body>
+    <div id="error-overlay"></div>
+    <canvas id="glcanvas"></canvas>
+
+    <!-- Opening Pavilion Cue -->
+    <div id="opening-prompt" role="button" tabindex="0" aria-label="Enter the lake pavilion">
+        <span class="prompt-beacon"></span>
+        <div class="prompt-primary">Enter the Lake Pavilion</div>
+        <div class="prompt-sub">CLICK THE PAVILION TO BEGIN</div>
+    </div>
+
+    <!-- Clean Frosted-Glass Statement Window (Click outside to close) -->
+    <div id="notice-overlay" aria-hidden="true">
+        <div class="notice-outer" role="dialog" aria-modal="true" aria-labelledby="notice-heading">
+            <div class="notice-inner">
+                <h1 class="notice-title" id="notice-heading">Felt by Flora</h1>
+                <div class="notice-rule"></div>
+                <div class="notice-body">
+                    <p>
+                        Across contemporary interior styling and urban architecture, bringing greenery indoors has become an aesthetic formula&mdash;from potted plants matched to living-room palettes to commercial roof gardens. Yet when living flora is treated as soft furnishing, chosen to soften concrete and replaced the moment it fades, are we truly reconnecting with nature, or merely consuming its image?
+                    </p>
+                    <p>
+                        <em>Felt by Flora</em> critically re-examines this decorative approach to urban greening. Even surrounded by greenery, a quiet alienation persists when interior-decor logic reduces plants to mute, passive props, flattening plant therapy into one-way visual possession.
+                    </p>
+                    <p>
+                        Stripping away domestic styling, the project centers on five sensitive botanical species across an interactive website&mdash;combining a digital herbarium and a virtual garden&mdash;and a darkened six-panel projection. Through clicks, proximity, and raised hands, visitors encounter living responses: folding leaflets, uncurling fern spirals, and subtle light pulses, reclaiming plants from static decor as responsive subjects capable of sensing us back.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="portal-flash"></div>
+
+    <!-- Floating Portal Overlay (Click anywhere in the surrounding background to exit) -->
+    <div id="portal-overlay" aria-hidden="true">
+        <div id="portal-stage-frame" class="mode-transparent-page">
+            <div class="portal-inner-cavity">
+                <iframe id="portal-iframe" title="Portal Space" allowtransparency="true"></iframe>
+                <video id="portal-video" controls playsinline loop preload="auto"></video>
+                <div id="portal-video-missing">
+                    <strong>Immersive Exhibition</strong>
+                    <span id="portal-video-missing-path"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SECTION 1: PAIRED PORTAL MAPPING -->
+    <script>
+        (function initSanctuaryConfig() {
+            const PAGES = [
+                {
+                    roman: 'I',
+                    title: 'Floral Lexicon',
+                    contentType: 'subpage',
+                    frameStyle: 'mode-transparent-page',
+                    url: './page-1.html',
+                    accentRGB: [0.32, 0.62, 0.96]
+                },
+                {
+                    roman: 'II',
+                    title: 'Immersive Exhibition',
+                    contentType: 'video',
+                    frameStyle: 'mode-frosted-video',
+                    videoSrc: './videos/exhibition.webm', // 原来是 ./videos/exhibition.mp4
+                    accentRGB: [0.18, 0.64, 0.56]
+                },
+                {
+                    roman: 'III',
+                    title: 'Mysterious Wetland',
+                    contentType: 'subpage',
+                    frameStyle: 'mode-frosted-page',
+                    url: './page2.html',
+                    accentRGB: [0.84, 0.66, 0.40]
+                }
+            ];
+
+            const NUM_GATES = 6, GATE_R = 9.85, GATE_ELEV_Y = 0.88, GATE_STEP = 0.285, MAX_ORBIT = 0.42;
+            const gateIdxToAid = (idx) => Math.PI + (2.5 - idx) * GATE_STEP;
+            const gateIdxToOrbit = (idx) => Math.max(-MAX_ORBIT, Math.min(MAX_ORBIT, (2.5 - idx) * 0.14));
+
+            function gateWorldCenter(idx, r = GATE_R, y = GATE_ELEV_Y + 1.82) {
+                const aid = gateIdxToAid(idx);
+                return [Math.cos(aid) * r, y, Math.sin(aid) * r];
+            }
+
+            const PORTALS = Array.from({ length: NUM_GATES }, (_, i) => {
+                const isEntrance = (i % 2 === 0);
+                const pageIdx = Math.floor(i / 2);
+                const page = PAGES[pageIdx];
+                return {
+                    id: '0' + (i + 1),
+                    portalIndex: i,
+                    isEntrance,
+                    exitIndex: isEntrance ? i + 1 : i,
+                    nextEntranceIndex: isEntrance ? ((i + 2) % NUM_GATES) : ((i + 1) % NUM_GATES),
+                    pageIndex: pageIdx,
+                    roman: page.roman,
+                    title: page.title,
+                    contentType: page.contentType,
+                    frameStyle: page.frameStyle,
+                    url: page.url || null,
+                    videoSrc: page.videoSrc || null,
+                    accentRGB: page.accentRGB
+                };
+            });
+
+            window.SANCTUARY_CFG = {
+                PAGES, PORTALS, NUM_GATES, GATE_R, GATE_ELEV_Y, GATE_STEP, MAX_ORBIT,
+                gateIdxToAid, gateIdxToOrbit, gateWorldCenter
+            };
+        })();
+    </script>
+
+    <!-- SECTION 2: CLEAN MONOCHROME-INK 2048x1280 VISITOR GUIDE SPREAD -->
+    <script>
+        window.SANCTUARY_CODEX = (function createCodexTexture() {
+            const codexCanvas = document.createElement('canvas');
+            codexCanvas.width = 2048;
+            codexCanvas.height = 1280;
+            const ctx = codexCanvas.getContext('2d');
+            let codexDirty = true;
+
+            function drawCodexManuscript() {
+                const cw = 2048, ch = 1280;
+                ctx.fillStyle = '#f4ede0';
+                ctx.fillRect(0, 0, cw, ch);
+
+                const gutter = ctx.createLinearGradient(cw * 0.44, 0, cw * 0.56, 0);
+                gutter.addColorStop(0.0, 'rgba(38, 28, 18, 0.0)');
+                gutter.addColorStop(0.47, 'rgba(38, 28, 18, 0.16)');
+                gutter.addColorStop(0.50, 'rgba(18, 12, 8, 0.36)');
+                gutter.addColorStop(0.53, 'rgba(38, 28, 18, 0.16)');
+                gutter.addColorStop(1.0, 'rgba(38, 28, 18, 0.0)');
+                ctx.fillStyle = gutter;
+                ctx.fillRect(cw * 0.44, 0, cw * 0.12, ch);
+
+                [0, cw / 2].forEach(ox => {
+                    ctx.strokeStyle = 'rgba(28, 34, 42, 0.22)';
+                    ctx.lineWidth = 2.5;
+                    ctx.strokeRect(ox + 68, 68, cw / 2 - 136, ch - 136);
+                });
+
+                const lx = 122;
+                ctx.textAlign = 'left';
+                ctx.fillStyle = '#12171e';
+                ctx.font = '104px "Instrument Serif", Georgia, serif';
+                ctx.fillText('Visitor Guide', lx, 224);
+
+                ctx.strokeStyle = 'rgba(20, 26, 34, 0.24)';
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.moveTo(lx, 268); ctx.lineTo(cw * 0.5 - 114, 268); ctx.stroke();
+
+                ctx.fillStyle = '#181e26';
+                ctx.font = '500 50px "Newsreader", Georgia, serif';
+
+                const leftBlocks = [
+                    { y: 374, lines: ['Click Portals 1, 3, or 5 along', 'the ridge to enter a space.'] },
+                    { y: 574, lines: ['Click the surrounding backdrop to', 'step out at its paired exit gate', '(1 \u2192 2, 3 \u2192 4, 5 \u2192 6).'] },
+                    { y: 856, lines: ['Drag to look, scroll to step back.', 'Click outside the book to return', 'to the lake.'] }
+                ];
+                leftBlocks.forEach(block => {
+                    block.lines.forEach((ln, idx) => ctx.fillText(ln, lx, block.y + idx * 66));
+                });
+
+                const rx = cw * 0.5 + 118;
+                ctx.fillStyle = '#12171e';
+                ctx.font = '104px "Instrument Serif", Georgia, serif';
+                ctx.fillText('Felt by Flora', rx, 224);
+
+                ctx.strokeStyle = 'rgba(20, 26, 34, 0.24)';
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.moveTo(rx, 268); ctx.lineTo(cw - 116, 268); ctx.stroke();
+
+                const spaces = [
+                    {
+                        title: 'I. Floral Lexicon',
+                        lines: ['Exclusive floral language and', 'interactive specimen effects.']
+                    },
+                    {
+                        title: 'II. Immersive Exhibition',
+                        lines: ['Darkened on-site six-panel', 'projection installation.']
+                    },
+                    {
+                        title: 'III. Mysterious Wetland',
+                        lines: ['A quiet, untamed virtual wetland', 'beyond interior walls.']
+                    }
+                ];
+
+                let ry = 374;
+                spaces.forEach(sp => {
+                    ctx.fillStyle = '#12171e';
+                    ctx.font = '58px "Instrument Serif", Georgia, serif';
+                    ctx.fillText(sp.title, rx, ry);
+                    ctx.fillStyle = '#242c36';
+                    ctx.font = '46px "Newsreader", Georgia, serif';
+                    sp.lines.forEach((ln, idx) => ctx.fillText(ln, rx, ry + 64 + idx * 58));
+                    ry += 242;
+                });
+
+                codexDirty = true;
+            }
+
+            drawCodexManuscript();
+            if (document.fonts && document.fonts.ready) {
+                document.fonts.ready.then(drawCodexManuscript);
+            }
+
+            return {
+                codexCanvas,
+                markDirty() { codexDirty = true; },
+                consumeCodexDirty() {
+                    if (!codexDirty) return false;
+                    codexDirty = false;
+                    return true;
+                }
+            };
+        })();
+    </script>
+
+    <!-- SECTION 3: WINDOWS / ANGLE-OPTIMIZED WEBGL2 RAYMARCHING ENGINE -->
+    <script>
+        window.SANCTUARY_GL = (function initRaymarchingEngine() {
+            const errorOverlay = document.getElementById('error-overlay');
+            function showError(msg) {
+                errorOverlay.style.display = 'block';
+                errorOverlay.textContent += msg + '\n';
+            }
+
+            const glCanvas = document.getElementById('glcanvas');
+            const gl = glCanvas.getContext('webgl2', {
+                antialias: false,
+                alpha: false,
+                depth: false,
+                stencil: false,
+                preserveDrawingBuffer: false,
+                powerPreference: 'high-performance'
+            });
+            if (!gl) { showError('WebGL2 is not supported in this browser.'); return null; }
+
+            const isWindows = /Windows/i.test(navigator.userAgent);
+            let rendererStr = '';
+            try {
+                const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+                if (dbg) rendererStr = gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '';
+            } catch (_) {}
+            const isSoftwareGPU = /SwiftShader|Microsoft Basic Render|llvmpipe/i.test(rendererStr);
+            const isIntegratedGPU = /Intel|UHD|Iris|Radeon\(TM\) Graphics|Vega/i.test(rendererStr);
+
+            const vsSource = `#version 300 es
+            in vec2 a_position;
+            void main() { gl_Position = vec4(a_position, 0.0, 1.0); }`;
+
+            const shaderHeader = `#version 300 es
+            precision highp float;
+            uniform vec3 iResolution;
+            uniform float iTime;
+            uniform int uZero;
+            uniform int uMaxSteps;
+            uniform sampler2D iChannel0;
+            uniform sampler2D uCodexTex;
+            uniform vec3 uCamPos;
+            uniform vec3 uCamTarget;
+            uniform float uSunCycle;
+            uniform float uHoveredPortal;
+            uniform float uGuidedPortal;
+            uniform float uHoveredPavilion;
+            uniform float uHoveredBook;
+            uniform float uRayProgress;
+            uniform float uRayBurst;
+            uniform float uInsidePav;
+            uniform float uWarp;
+            out vec4 fragColor;
+            `;
+
+            const bufferASource = shaderHeader + `
+            #define MAX_ITERATIONS 152
+            #define MAX_DISTANCE   128.0
+            #define FBM_LAYERS     6
+            #define SHADOW_FBM_LAYERS 3
+            #define PI             3.14159265359
+            #define TAU            6.28318530718
+
+            #define GATE_R         9.85
+            #define GATE_ELEV_Y    0.88
+            #define GATE_STEP      0.285
+            #define WATER_Y       -0.33
+            #define TREE_REP       8.0
+
+            #define sunColor (vec3(1.18, 0.84, 0.56) * (uSunCycle * 0.85 + 0.16))
+            #define skyColor (vec3(0.36, 0.49, 0.64) * (uSunCycle * 0.85 + 0.18))
+
+            vec2 rot2D(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
+            float hash(vec2 p) { p = 50.0 * fract(p * 0.3183099 + vec2(0.71, 0.113)); return fract(p.x * p.y * (p.x + p.y)); }
+            float noise2(in vec2 p) {
+                vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+                return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+            }
+            vec3 hash32(vec2 p) {
+                vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+                p3 += dot(p3, p3.yxz + 33.33);
+                return fract((p3.xxy + p3.yzz) * p3.zyx);
+            }
+            float noise3(vec3 p) {
+                vec3 ip = floor(p), s = vec3(7.0, 157.0, 113.0);
+                vec4 h = vec4(0.0, s.yz, s.y + s.z) + dot(ip, s);
+                p -= ip; p = p * p * (3.0 - 2.0 * p);
+                h = mix(fract(43758.5 * sin(h)), fract(43758.5 * sin(h + s.x)), p.x);
+                h.xy = mix(h.xz, h.yw, p.y);
+                return mix(h.x, h.y, p.z);
+            }
+            float fbm3(vec3 p) {
+                p += vec3(iTime * 0.08, iTime * 0.06, 0.0);
+                float f = 1.0, a = 1.0, t = noise3(p);
+                for (int i = 1; i < 5; i++) { t += a * noise3(f * p); f *= 2.0; a *= 0.5; }
+                return t;
+            }
+            float fbm2(vec2 p) {
+                float v = 0.0, a = 0.5;
+                for (int i = 0; i < 4; i++) { v += a * noise2(p); p = p * 2.03 + vec2(11.3, 19.7); a *= 0.5; }
+                return v;
+            }
+            float fastnoise2(vec2 p) { return (sin(p.x) - cos(p.y)) * 0.5 + 0.5; }
+            float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
+            float smax(float a, float b, float k) { float h = max(k - abs(a - b), 0.0); return max(a, b) + h * h * h / (6.0 * k * k); }
+
+            float sdPineCone(vec3 p, float h, float rBase) {
+                float ny = clamp((h - p.y) / max(h, 0.01), 0.0, 1.0);
+                float dSide = (length(p.xz) - rBase * ny * (1.0 + 0.11 * sin(p.y * 10.0))) * 0.85;
+                return max(dSide, max(p.y - h, -p.y - 0.5));
+            }
+            float sdArc(in vec2 p, in float ra, float rb) {
+                const vec2 sc = vec2(0.808496, -0.588501); p.x = abs(p.x);
+                return ((sc.y * p.x > sc.x * p.y) ? length(p - sc * ra) : abs(length(p) - ra)) - rb;
+            }
+            float sdCircle(vec2 p, float ra, float rb) { return abs(length(p) - ra) - rb; }
+            float sdBox(vec3 p, vec3 b) { vec3 q = abs(p) - b; return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0); }
+            float sdRoundBox(vec3 p, vec3 b, float r) { return sdBox(p, b - r) - r; }
+            float sdCylinder(vec3 p, float r, float h) { vec2 d = abs(vec2(length(p.xz), p.y)) - vec2(r, h); return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)); }
+            float sdTorus(vec3 p, vec2 t) { return length(vec2(length(p.xz) - t.x, p.y)) - t.y; }
+            float sdCapsule(vec3 p, vec3 a, vec3 b, float r) {
+                vec3 pa = p - a, ba = b - a;
+                return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)) - r;
+            }
+            vec2 boxIntersection(in vec3 ro, in vec3 rd, in vec3 rad) {
+                vec3 m = 1.0 / rd, n = m * ro, k = abs(m) * rad;
+                vec3 t1 = -n - k, t2 = -n + k;
+                float tN = max(max(t1.x, t1.y), t1.z), tF = min(min(t2.x, t2.y), t2.z);
+                return (tN > tF || tF < 0.0) ? vec2(-1.0) : vec2(tN, tF);
+            }
+
+            float fbmTerrain(vec2 p, int layers) {
+                float n = fastnoise2(p), a = 1.0;
+                const mat2 m = mat2(0.80, 0.60, -0.60, 0.80);
+                for (int i = uZero; i < 6; i++) {
+                    if (i >= layers) break;
+                    p = m * p * 2.02; a *= 0.5; n -= a * noise2(p);
+                }
+                return n;
+            }
+            float terrainH(vec3 p, int layers) {
+                float mnt = smoothstep(0.0, 1.0, -sdArc(vec2(p.z, -p.x - 4.2), 6.2, 1.1));
+                mnt += 2.2 * smoothstep(0.0, 2.0, -sdCircle(p.xz - vec2(-4.0, 0.0), 22.0, 5.0));
+                mnt += 4.0 * smoothstep(0.0, 2.0, -sdCircle(p.xz - vec2(-4.0, 0.0), 36.0, 5.0));
+                float rawH = fbmTerrain(p.xz * 0.5, layers) + mnt;
+                float lakeRim = smoothstep(4.8, 7.2, length(p.xz * vec2(0.95, 0.84)));
+                float nearLanding = smoothstep(4.9, 6.8, abs(p.x)) * smoothstep(4.0, 0.0, abs(p.z));
+                float rearEmbank = smoothstep(6.2, 8.2, -p.x) * smoothstep(3.6, 0.0, abs(p.z)) * 0.42;
+                return mix(-0.92, rawH + rearEmbank, clamp(lakeRim + nearLanding * 0.85, 0.0, 1.0));
+            }
+
+            vec3 getPortalAccent(float idx) {
+                int pairType = int(floor((idx + 0.25) * 0.5));
+                if (pairType == 0) return vec3(0.32, 0.62, 0.96);
+                if (pairType == 1) return vec3(0.18, 0.64, 0.56);
+                return vec3(0.84, 0.66, 0.40);
+            }
+
+            bool isEntrancePortal(float idx) { return mod(idx + 0.25, 2.0) < 1.0; }
+            float pavDomeR(float yn) { return 0.79 * cos(yn * 1.38) + 0.115 * sin(yn * PI) * (1.0 - yn * 0.58); }
+
+            vec3 toBookSpace(vec3 p) {
+                vec3 bp = p - vec3(0.0, 0.21, 0.0);
+                const float c = 0.88699492, s = 0.46177918;
+                return vec3(c * bp.x - s * bp.y, s * bp.x + c * bp.y, bp.z);
+            }
+            float bookPageArch(float z) {
+                float ax = clamp(abs(z) / 0.206, 0.0, 1.0);
+                return sin(pow(max(ax, 0.0001), 0.78) * PI) * 0.008 + ax * 0.0018;
+            }
+
+            // NON-DOMED CLASSICAL TRIUMPHAL MOUNTAIN GATEWAYS (6 GATES)
+            void mapMountainPortal(vec3 q, float portalIdx, float isHover, float isGuided, vec3 pAccent, inout vec3 res, inout vec3 light) {
+                float za = abs(q.z), xa = abs(q.x);
+                bool entrance = isEntrancePortal(portalIdx);
+                vec2 archC = vec2(za, max(q.y - 2.34, 0.0));
+                float dArch2D = max(length(archC) - 0.365, 0.86 - q.y);
+
+                float dFound = sdRoundBox(q - vec3(0.0, -0.58, 0.0), vec3(0.46, 0.86, 0.88), 0.024);
+                float dStep1 = sdRoundBox(q - vec3(0.0,  0.34, 0.0), vec3(0.41, 0.14, 0.82), 0.018);
+                float dStep2 = sdRoundBox(q - vec3(0.0,  0.56, 0.0), vec3(0.37, 0.12, 0.77), 0.016);
+                float dStep3 = sdRoundBox(q - vec3(0.0,  0.76, 0.0), vec3(0.34, 0.10, 0.72), 0.014);
+                float dStone = min(min(dFound, dStep1), min(dStep2, dStep3));
+
+                float dWallOut = sdRoundBox(q - vec3(0.0, 1.86, 0.0), vec3(0.24, 1.00, 0.72), 0.016);
+                float dWallMid = sdRoundBox(q - vec3(0.0, 1.86, 0.0), vec3(0.17, 1.00, 0.72), 0.012);
+                float dWallIn  = sdRoundBox(q - vec3(0.0, 1.86, 0.0), vec3(0.10, 1.00, 0.72), 0.008);
+                float dBody = min(smax(dWallOut, -(dArch2D - 0.060), 0.014),
+                              min(smax(dWallMid, -(dArch2D - 0.028), 0.012), smax(dWallIn, -dArch2D, 0.010)));
+
+                vec2 nicheC = vec2(abs(za - 0.575), max(q.y - 2.04, 0.0));
+                dBody = smax(dBody, -max(max(length(nicheC) - 0.050, 1.24 - q.y), 0.175 - xa), 0.008);
+                float dNicheSill = sdRoundBox(vec3(xa - 0.245, q.y - 1.22, za - 0.575), vec3(0.028, 0.018, 0.066), 0.004);
+
+                float dArchMold = max(abs(dArch2D - 0.072) - 0.022, max(xa - 0.275, 2.26 - q.y));
+                float kw = mix(0.046, 0.086, clamp((q.y - 2.66) / 0.28, 0.0, 1.0));
+                float dKeystone = max(max(xa - 0.305, za - kw), max(2.66 - q.y, q.y - 2.94));
+
+                vec2 spOcP = vec2(za - 0.365, q.y - 2.74);
+                float spOcR = length(spOcP);
+                dBody = smax(dBody, -(spOcR - 0.058), 0.009);
+                float dOcBezel = max(abs(spOcR - 0.064) - 0.014, xa - 0.260);
+                dStone = min(dStone, min(min(dBody, dNicheSill), min(dArchMold, min(dKeystone, dOcBezel))));
+
+                vec3 qc = vec3(xa - 0.275, q.y, abs(za - 0.575) - 0.100);
+                float dColPed = sdRoundBox(qc - vec3(0.0, 0.99, 0.0), vec3(0.070, 0.11, 0.070), 0.008);
+                float dColPedCap = sdRoundBox(qc - vec3(0.0, 1.10, 0.0), vec3(0.078, 0.016, 0.078), 0.004);
+                float sy = clamp((qc.y - 1.11) / 1.54, 0.0, 1.0);
+                float cAng = atan(qc.z, qc.x);
+                float colR = mix(0.048, 0.040, sy) + 0.004 * sin(sy * PI) - 0.0036 * cos(cAng * 12.0) * smoothstep(0.05, 0.14, sy) * smoothstep(0.95, 0.86, sy);
+                float dColShaft = max(length(qc.xz) - colR, max(1.11 - qc.y, qc.y - 2.65));
+                float dColBase = sdTorus(qc - vec3(0.0, 1.125, 0.0), vec2(0.054, 0.015));
+                float cy = clamp((qc.y - 2.64) / 0.19, 0.0, 1.0);
+                float capR = mix(0.041, 0.072, pow(max(cy, 0.0001), 1.3))
+                    + 0.007 * max(0.0, cos(cAng * 8.0)) * smoothstep(0.0, 0.28, cy) * smoothstep(0.68, 0.36, cy)
+                    + 0.009 * max(0.0, cos(cAng * 8.0 + PI)) * smoothstep(0.32, 0.65, cy) * smoothstep(0.98, 0.74, cy)
+                    + 0.012 * pow(max(0.0, abs(cos(cAng * 2.0))), 4.0) * smoothstep(0.62, 0.96, cy);
+                float dColCap = max(length(qc.xz) - capR, max(2.64 - qc.y, qc.y - 2.83));
+                float dColAb = sdRoundBox(qc - vec3(0.0, 2.85, 0.0), vec3(0.076, 0.018, 0.076), 0.004);
+                dStone = min(dStone, min(min(dColPed, dColPedCap), min(dColShaft * 0.85, min(dColBase, min(dColCap * 0.80, dColAb)))));
+
+                float ressaut = smoothstep(0.40, 0.44, za) * 0.078;
+                float dArchitrave = sdRoundBox(q - vec3(0.0, 2.90, 0.0), vec3(0.265 + ressaut, 0.036, 0.74), 0.007);
+                float dFrieze = sdRoundBox(q - vec3(0.0, 3.00, 0.0), vec3(0.250 + ressaut + 0.011 * smoothstep(0.15, 0.75, cos(q.z * 30.0)), 0.064, 0.73), 0.007);
+                float dDentilRow = sdRoundBox(q - vec3(0.0, 3.095, 0.0), vec3(0.285 + ressaut + 0.013 * smoothstep(-0.1, 0.25, cos(q.z * 60.0)), 0.024, 0.76), 0.005);
+                float cCell = mod(q.z + 0.055, 0.11) - 0.055;
+                float dCorbel = max(sdRoundBox(vec3(xa - (0.310 + ressaut), q.y - 3.145, cCell), vec3(0.042, 0.024, 0.019), 0.004), za - 0.77);
+                float dCornice1 = sdRoundBox(q - vec3(0.0, 3.205, 0.0), vec3(0.340 + ressaut, 0.042, 0.81), 0.010);
+                float dCornice2 = sdRoundBox(q - vec3(0.0, 3.255, 0.0), vec3(0.305 + ressaut * 0.7, 0.018, 0.77), 0.006);
+                dStone = min(dStone, min(min(dArchitrave, dFrieze), min(dDentilRow, min(dCorbel, min(dCornice1, dCornice2)))));
+
+                if (q.y > 3.22) {
+                    float dAtticMain = sdRoundBox(q - vec3(0.0, 3.455, 0.0), vec3(0.225, 0.185, 0.68), 0.012);
+                    float dAtticWall = smax(dAtticMain, -max(sdBox(q - vec3(0.0, 3.455, 0.0), vec3(0.26, 0.105, 0.35)), 0.185 - xa), 0.008);
+                    float dAtticPil = sdRoundBox(vec3(xa - 0.235, q.y - 3.455, abs(za - 0.575) - 0.095), vec3(0.032, 0.185, 0.048), 0.005);
+                    float dAtticCap = sdRoundBox(q - vec3(0.0, 3.665, 0.0), vec3(0.265, 0.032, 0.72), 0.008);
+                    float pedT = clamp((0.60 - za) / 0.38, 0.0, 1.0);
+                    float pedTopY = 3.70 + 0.26 * (pedT + 0.15 * sin(pedT * PI));
+                    float dPedBody = max(max(xa - 0.175, 3.69 - q.y), max(q.y - pedTopY, max(0.22 - za, za - 0.59))) * 0.80;
+                    float dPedMold = max(max(xa - 0.225, abs(q.y - (pedTopY + 0.022)) - 0.024), max(0.20 - za, za - 0.61)) * 0.80;
+                    float dScroll = max(length(vec2(za - 0.235, q.y - 3.925)) - 0.056, xa - 0.215);
+                    float dUrnBase = sdRoundBox(vec3(q.x, q.y - 3.735, za - 0.65), vec3(0.11, 0.048, 0.085), 0.008);
+                    dStone = min(dStone, min(min(dAtticWall, dAtticPil), min(dAtticCap, min(min(dPedBody, dPedMold), min(dScroll, dUrnBase)))));
+                }
+
+                dStone *= 0.80;
+                if (dStone < res.x) res = vec3(dStone, 2.0, portalIdx);
+
+                float dBronze = min(sdTorus(qc - vec3(0.0, 1.88, 0.0), vec2(0.050, 0.011)),
+                                    sdTorus(qc - vec3(0.0, 2.63, 0.0), vec2(0.044, 0.009)));
+                vec3 np = vec3(xa - 0.220, q.y - 1.88, za - 0.575);
+                dBronze = min(dBronze, min(sdCapsule(np, vec3(0.0, 0.20, 0.0), vec3(0.0, 0.04, 0.0), 0.0045),
+                                       min(sdTorus(np - vec3(0.0, 0.032, 0.0), vec2(0.020, 0.006)),
+                                           sdTorus(np - vec3(0.0, -0.032, 0.0), vec2(0.018, 0.005)))));
+
+                if (q.y > 2.24 && q.y < 2.84 && xa < 0.14) {
+                    float aAng = atan(max(q.y - 2.34, 0.0), za);
+                    float cuspR = 0.348 - 0.024 * abs(sin(aAng * 5.0));
+                    dBronze = min(dBronze, max(length(vec2(xa - 0.055, length(archC) - cuspR)) - 0.012, 2.30 - q.y));
+                }
+                if (spOcR < 0.075 && xa < 0.14) {
+                    float ocAng = atan(spOcP.y, spOcP.x);
+                    float dOcWheel = min(abs(spOcR - 0.038), min(abs(spOcR - 0.016), abs(sin(ocAng * 3.0)) * spOcR));
+                    dBronze = min(dBronze, max(max(dOcWheel - 0.006, spOcR - 0.058), xa - 0.024));
+                }
+                if (q.y > 3.30) {
+                    dBronze = min(dBronze, max(abs(max(abs(q.y - 3.455) - 0.095, za - 0.34)) - 0.009, abs(xa - 0.195) - 0.010));
+                    vec3 qu = vec3(q.x, q.y - 3.87, za - 0.65);
+                    dBronze = min(dBronze, min(length(qu * vec3(1.15, 0.72, 1.15)) - 0.056,
+                                           min(sdTorus(qu - vec3(0.0, 0.052, 0.0), vec2(0.044, 0.010)),
+                                               sdCapsule(qu, vec3(0.0, -0.09, 0.0), vec3(0.0, 0.155, 0.0), 0.014))));
+                }
+                if (q.y > 3.66 && za < 0.26 && xa < 0.24) {
+                    vec3 ap = q - vec3(0.0, 4.00, 0.0);
+                    float dStem = sdCapsule(q, vec3(0.0, 3.68, 0.0), vec3(0.0, 3.84, 0.0), 0.022);
+                    float rYZ = length(ap.yz);
+                    float dRing1 = length(vec2(rYZ - 0.172, ap.x)) - 0.012;
+                    float dRing2 = length(vec2(rYZ - 0.112, ap.x)) - 0.0085;
+                    vec3 ap2 = ap; ap2.xz = rot2D(ap2.xz, 0.62);
+                    float dRing3 = length(vec2(length(ap2.yz) - 0.146, ap2.x)) - 0.009;
+                    float sAng = mod(atan(ap.y, ap.z) + PI / 8.0, TAU / 8.0) - PI / 8.0;
+                    float dSpokes = max(length(vec2(ap.x, abs(sAng) * max(rYZ, 0.02))) - 0.0065, max(0.05 - rYZ, rYZ - 0.172));
+                    float dNeedle = sdCapsule(q, vec3(0.0, 4.16, 0.0), vec3(0.0, 4.35, 0.0), mix(0.013, 0.003, clamp((q.y - 4.16) / 0.19, 0.0, 1.0)));
+                    dBronze = min(dBronze, min(min(dStem, dNeedle), min(min(dRing1, dRing2), min(dRing3, dSpokes))) * 0.82);
+                }
+                if (dBronze < res.x) res = vec3(dBronze, 7.0, portalIdx);
+
+                float dAstGem = length(q - vec3(0.0, 4.00, 0.0)) - 0.044;
+                if (dAstGem < res.x) res = vec3(dAstGem, 6.0, portalIdx);
+                float dNicheGlow = length(np * vec3(1.1, 0.8, 1.1)) - 0.019;
+                if (dNicheGlow < res.x) res = vec3(dNicheGlow, 6.0, -3.0);
+
+                float dMembrane = max(xa - 0.026, dArch2D - 0.004);
+                if (dMembrane < res.x) res = vec3(dMembrane, 5.0, portalIdx);
+
+                float guidePulse = 0.68 + 0.32 * sin(iTime * 2.4);
+                float gateGlow = entrance ? mix(0.030, 0.135, max(isHover, isGuided * guidePulse)) : 0.007;
+                vec3 beaconTint = mix(pAccent, vec3(1.0, 0.94, 0.80), isGuided * 0.45);
+                vec3 lc = gateGlow * mix(vec3(0.54, 0.68, 0.88), beaconTint, 0.48 + max(isHover, isGuided) * 0.45);
+                light += lc / (1.0 + pow(max(dArch2D, 0.0), 1.45) * 1.35);
+                if (entrance) light += beaconTint * ((0.0055 + isGuided * 0.022 * guidePulse) / (0.032 + dAstGem * dAstGem * 14.0));
+                light += vec3(0.95, 0.68, 0.36) * ((entrance ? 0.0018 : 0.0009) / (0.018 + dNicheGlow * dNicheGlow * 55.0));
+            }
+
+            // SYMMETRICAL ARCHED STONE CAUSEWAYS (+X FRONT & -X REAR)
+            void mapSanctuaryCauseway(vec3 p, inout vec3 res, inout vec3 light) {
+                float bx = abs(p.x);
+                if (bx > 0.78 && bx < 7.92) {
+                    float zAbs = abs(p.z);
+                    float halfW = 0.31 + smoothstep(5.6, 7.4, bx) * 0.24;
+                    float slabJointX = smoothstep(0.016, 0.0, abs(fract(bx * 2.4) - 0.5));
+                    float slabJointZ = smoothstep(0.014, 0.0, abs(fract(p.z * 3.8 + 0.5 * floor(bx * 2.4)) - 0.5));
+                    float jointGroove = max(slabJointX, slabJointZ) * 0.004 * smoothstep(-0.18, -0.155, p.y);
+
+                    float deckTop = -0.158 + 0.006 * cos(clamp(p.z / halfW, -1.0, 1.0) * 1.57);
+                    float dDeck = sdRoundBox(vec3(bx - 4.35, p.y - (deckTop - 0.032), p.z), vec3(3.50, 0.032, halfW), 0.008) + jointGroove;
+                    float dCurb = sdRoundBox(vec3(bx - 4.35, p.y - (deckTop + 0.022), zAbs - (halfW - 0.028)), vec3(3.46, 0.028, 0.030), 0.007);
+                    float dSub  = sdBox(vec3(bx - 4.35, p.y + 0.38, p.z), vec3(3.42, 0.20, halfW - 0.035));
+
+                    float archSpan = 1.24;
+                    float archCell = mod(bx - 1.58, archSpan) - archSpan * 0.5;
+                    float dArchCut = length(vec2(archCell, p.y + 0.44)) - 0.34;
+                    if (bx < 6.42) dSub = smax(dSub, -dArchCut, 0.018);
+                    float dArchLip = max(abs(dArchCut) - 0.018, max(abs(zAbs - (halfW - 0.025)) - 0.018, p.y - (deckTop - 0.04)));
+                    if (bx < 6.42 && bx > 1.15) dSub = min(dSub, dArchLip);
+
+                    float pierCell = mod(bx - 0.96, archSpan) - archSpan * 0.5;
+                    if (bx > 1.45 && bx < 6.72) {
+                        vec3 pb = vec3(pierCell, p.y - (deckTop + 0.02), zAbs - (halfW - 0.02));
+                        dCurb = min(dCurb, min(sdRoundBox(pb - vec3(0.0, 0.065, 0.0), vec3(0.048, 0.075, 0.048), 0.008),
+                                               sdRoundBox(pb - vec3(0.0, 0.168, 0.0), vec3(0.056, 0.012, 0.056), 0.004)));
+                        float dLamp = length(pb - vec3(0.0, 0.148, 0.0)) - 0.017;
+                        if (dLamp < res.x) res = vec3(dLamp, 6.0, -3.0);
+                        light += vec3(0.95, 0.66, 0.34) * (0.0018 / (0.012 + dLamp * dLamp * 85.0));
+                    }
+
+                    float dBridge = min(dDeck, min(dCurb, dSub)) * 0.85;
+                    if (dBridge < res.x) res = vec3(dBridge, 10.0, 0.0);
+                }
+            }
+
+            // SEAMLESSLY WELDED HIGH-DETAIL CENTRAL LAKE PAVILION
+            void mapLakePavilion(vec3 p, float l, inout vec3 res, inout vec3 light) {
+                float ang = atan(p.z, p.x);
+                float pavAn = TAU / 6.0;
+                float baySec = round(ang / pavAn) * pavAn;
+                vec3 pa = p; pa.xz = rot2D(pa.xz, -baySec);
+                float pierAng = round((ang - PI / 6.0) / pavAn) * pavAn + PI / 6.0;
+                vec3 pp = p; pp.xz = rot2D(pp.xz, -pierAng);
+
+                float dTier1Box = max(l - 1.26, max(-0.44 - p.y, p.y - 0.14));
+                if (dTier1Box < min(res.x, 0.24)) {
+                    float lotus36 = 0.018 * cos(ang * 36.0) * smoothstep(-0.20, -0.36, p.y);
+                    float dSubPlinth = sdCylinder(p - vec3(0.0, -0.31, 0.0), 1.07 + lotus36, 0.085);
+                    float dMidStep   = sdCylinder(p - vec3(0.0, -0.225, 0.0), 0.96, 0.038);
+                    float dUpperDeck = sdCylinder(p - vec3(0.0, -0.175, 0.0), 0.89, 0.025);
+
+                    float radJoint = smoothstep(0.014, 0.0, abs(sin(ang * 12.0)) * max(l, 0.05));
+                    float ringJoint = smoothstep(0.010, 0.0, min(abs(l - 0.56), abs(l - 0.34)));
+                    dUpperDeck += max(radJoint, ringJoint) * 0.0024 * smoothstep(-0.165, -0.148, p.y);
+
+                    float dRim1 = sdTorus(p - vec3(0.0, -0.153, 0.0), vec2(0.89, 0.014));
+                    float dRim2 = sdTorus(p - vec3(0.0, -0.192, 0.0), vec2(0.96, 0.015));
+                    float dRim3 = sdTorus(p - vec3(0.0, -0.232, 0.0), vec2(1.06, 0.016));
+
+                    float dSt1 = sdRoundBox(pa - vec3(0.95, -0.195, 0.0), vec3(0.09, 0.042, 0.22), 0.008);
+                    float dSt2 = sdRoundBox(pa - vec3(1.04, -0.245, 0.0), vec3(0.10, 0.042, 0.25), 0.008);
+                    float dSt3 = sdRoundBox(pa - vec3(1.12, -0.295, 0.0), vec3(0.10, 0.045, 0.28), 0.009);
+                    float dCheek = sdRoundBox(vec3(pa.x - 1.02, pa.y + 0.21, abs(pa.z) - 0.255), vec3(0.14, 0.085, 0.026), 0.006);
+
+                    float dBaseStone = smin(dSubPlinth, smin(dMidStep, dUpperDeck, 0.008), 0.010);
+                    dBaseStone = min(dBaseStone, min(dRim1, min(dRim2, dRim3)));
+                    dBaseStone = min(dBaseStone, min(min(dSt1, dSt2), min(dSt3, dCheek)));
+
+                    if (abs(sin(baySec)) > 0.45 && l > 0.68 && l < 0.90) {
+                        float bayRelA = mod(ang - baySec + PI, TAU) - PI;
+                        float railSpan = (abs(bayRelA) - 0.445) * 0.785;
+                        float dRailBot = max(max(abs(l - 0.785) - 0.036, abs(p.y + 0.140) - 0.018), railSpan);
+                        float dRailTop = max(max(abs(l - 0.785) - 0.032, abs(p.y - 0.052) - 0.016), railSpan);
+                        float dRailCap = max(max(abs(l - 0.785) - 0.042, abs(p.y - 0.072) - 0.010), railSpan);
+
+                        float balStep = 0.082;
+                        float balA = mod(bayRelA + balStep * 0.5, balStep) - balStep * 0.5;
+                        float by = clamp((p.y + 0.130) / 0.176, 0.0, 1.0);
+                        float capFlare = 0.008 * (smoothstep(0.16, 0.0, by) + smoothstep(0.84, 1.0, by));
+                        float urnR = 0.0125 + 0.0075 * sin(by * PI) + 0.005 * exp(-pow((by - 0.32) * 5.0, 2.0)) - 0.0032 * exp(-pow((by - 0.72) * 6.0, 2.0)) + capFlare;
+                        float dBal = length(vec2(l - 0.785, balA * 0.785)) - urnR;
+                        dBal = max(dBal, max(-0.132 - p.y, p.y - 0.048));
+                        dBal = max(dBal, (abs(bayRelA) - 0.300) * 0.785);
+
+                        dBaseStone = min(dBaseStone, min(min(dRailBot, dRailTop), min(dRailCap, dBal * 0.82)));
+                    }
+
+                    dBaseStone *= 0.86;
+                    if (dBaseStone < res.x) res = vec3(dBaseStone, 3.0, 0.0);
+
+                    float dFloorBr = min(
+                        sdTorus(p - vec3(0.0, -0.149, 0.0), vec2(0.84, 0.0055)),
+                        min(sdTorus(p - vec3(0.0, -0.149, 0.0), vec2(0.56, 0.0045)),
+                            sdTorus(p - vec3(0.0, -0.149, 0.0), vec2(0.34, 0.0045)))
+                    );
+                    dFloorBr = min(dFloorBr, length(vec3(pa.x - 1.13, pa.y + 0.115, abs(pa.z) - 0.255)) - 0.016);
+                    if (dFloorBr < res.x) res = vec3(dFloorBr, 7.0, 0.0);
+                } else {
+                    res.x = min(res.x, dTier1Box);
+                }
+
+                float dTier2Box = max(abs(l - 0.76) - 0.20, max(-0.18 - p.y, p.y - 0.765));
+                if (dTier2Box < min(res.x, 0.24)) {
+                    float dPedMain = sdRoundBox(pp - vec3(0.76, -0.092, 0.0), vec3(0.092, 0.066, 0.162), 0.007);
+                    float dPedBase = sdRoundBox(pp - vec3(0.76, -0.146, 0.0), vec3(0.104, 0.016, 0.174), 0.004);
+                    float dPedCap  = sdRoundBox(pp - vec3(0.76, -0.024, 0.0), vec3(0.100, 0.015, 0.170), 0.004);
+                    float dColStone = min(dPedMain, min(dPedBase, dPedCap));
+
+                    vec3 pc = vec3(pp.x - 0.76, pp.y, abs(pp.z) - 0.080);
+                    float sy = clamp((pc.y + 0.020) / 0.625, 0.0, 1.0);
+                    float cAng = atan(pc.z, pc.x);
+                    float shaftR = mix(0.029, 0.0235, sy) + 0.0026 * sin(sy * PI);
+                    float flute16 = -0.0022 * cos(cAng * 16.0) * smoothstep(0.05, 0.14, sy) * smoothstep(0.95, 0.86, sy);
+                    float dMainShaft = max(length(pc.xz) - (shaftR + flute16), max(-0.024 - pc.y, pc.y - 0.606));
+                    float dAt1 = sdTorus(pc - vec3(0.0, -0.008, 0.0), vec2(0.034, 0.008));
+                    float dAt2 = sdTorus(pc - vec3(0.0,  0.010, 0.0), vec2(0.030, 0.006));
+
+                    vec3 pe = vec3(abs(pp.x - 0.76) - 0.056, pp.y, pp.z);
+                    float eAng = atan(pe.z, pe.x);
+                    float dEngShaft = max(length(pe.xz) - (0.0175 - 0.0012 * cos(eAng * 10.0) * smoothstep(0.05, 0.14, sy) * smoothstep(0.94, 0.85, sy)), max(-0.024 - pe.y, pe.y - 0.606));
+                    float dEngBase  = sdTorus(pe - vec3(0.0, -0.006, 0.0), vec2(0.021, 0.006));
+                    float dCoreWeb = sdRoundBox(pp - vec3(0.76, 0.345, 0.0), vec3(0.044, 0.370, 0.072), 0.006);
+
+                    float cy = clamp((pc.y - 0.592) / 0.114, 0.0, 1.0);
+                    float capR = mix(0.024, 0.045, pow(max(cy, 0.0001), 1.3))
+                        + 0.005 * max(0.0, cos(cAng * 8.0)) * smoothstep(0.0, 0.25, cy) * smoothstep(0.68, 0.38, cy)
+                        + 0.006 * max(0.0, cos(cAng * 8.0 + PI)) * smoothstep(0.32, 0.65, cy) * smoothstep(0.98, 0.76, cy)
+                        + 0.009 * pow(max(0.0, abs(cos(cAng * 2.0))), 4.0) * smoothstep(0.62, 0.96, cy);
+                    float dCapMain = max(length(pc.xz) - capR, max(0.592 - pc.y, pc.y - 0.708));
+                    float dCapEng = max(length(pe.xz) - (mix(0.0175, 0.030, pow(max(cy, 0.0001), 1.25)) + 0.003 * cos(eAng * 6.0) * sin(cy * PI)), max(0.594 - pe.y, pe.y - 0.708));
+
+                    float dAbacus1 = sdRoundBox(pp - vec3(0.76, 0.712, 0.0), vec3(0.078, 0.014, 0.156), 0.003);
+                    float dAbacus2 = sdRoundBox(pp - vec3(0.76, 0.728, 0.0), vec3(0.086, 0.012, 0.164), 0.003);
+
+                    dColStone = min(dColStone, min(min(dMainShaft * 0.82, min(dAt1, dAt2)), min(dEngShaft * 0.85, dEngBase)));
+                    dColStone = min(dColStone, min(dCoreWeb, min(min(dCapMain * 0.76, dCapEng * 0.80), min(dAbacus1, dAbacus2))));
+                    if (dColStone < res.x) res = vec3(dColStone, 3.0, 0.0);
+
+                    float dColBronze = min(
+                        sdRoundBox(pp - vec3(0.76, 0.275, 0.0), vec3(0.068, 0.011, 0.106), 0.003),
+                        min(sdTorus(pc - vec3(0.0, 0.275, 0.0), vec2(0.031, 0.0065)),
+                            sdTorus(pe - vec3(0.0, 0.275, 0.0), vec2(0.020, 0.0055)))
+                    );
+                    dColBronze = min(dColBronze, min(
+                        sdTorus(pc - vec3(0.0, 0.594, 0.0), vec2(0.026, 0.0048)),
+                        sdTorus(pe - vec3(0.0, 0.596, 0.0), vec2(0.019, 0.0040))
+                    ));
+                    dColBronze = min(dColBronze, sdRoundBox(pp - vec3(0.76, 0.739, 0.0), vec3(0.088, 0.0055, 0.166), 0.002));
+                    if (dColBronze < res.x) res = vec3(dColBronze, 7.0, 0.0);
+                } else {
+                    res.x = min(res.x, dTier2Box);
+                }
+
+                float dTier3Box = max(abs(l - 0.78) - 0.20, max(0.42 - p.y, p.y - 0.98));
+                if (dTier3Box < min(res.x, 0.24)) {
+                    float zAbs = abs(pa.z);
+                    float zNorm = clamp(zAbs / 0.285, 0.0, 1.0);
+                    float archY = 0.455 + 0.268 * pow(max(0.0001, 1.0 - zNorm * zNorm), 0.62);
+
+                    float dWallOut = max(abs(l - 0.76) - 0.048, max(0.45 - p.y, p.y - 0.780));
+                    float dWallMid = max(abs(l - 0.76) - 0.032, max(0.45 - p.y, p.y - 0.780));
+                    float dWallIn  = max(abs(l - 0.76) - 0.019, max(0.45 - p.y, p.y - 0.780));
+
+                    float dArch1 = smax(dWallOut, -max(p.y - (archY + 0.026), zAbs - 0.295), 0.006);
+                    float dArch2 = smax(dWallMid, -max(p.y - (archY + 0.012), zAbs - 0.286), 0.005);
+                    float dArch3 = smax(dWallIn,  -max(p.y - archY,           zAbs - 0.278), 0.005);
+                    float dEntStone = min(dArch1, min(dArch2, dArch3));
+                    dEntStone = min(dEntStone, max(max(abs(l - 0.76) - 0.056, abs(p.y - (archY + 0.032)) - 0.009), zAbs - 0.305));
+
+                    vec2 ocP = vec2(zAbs - 0.225, p.y - 0.706);
+                    float ocR = length(ocP);
+                    dEntStone = smax(dEntStone, -(ocR - 0.034), 0.005);
+                    dEntStone = min(dEntStone, max(abs(ocR - 0.037) - 0.007, abs(l - 0.76) - 0.053));
+                    dEntStone = min(dEntStone, sdRoundBox(pa - vec3(0.76, 0.738, 0.0), vec3(0.062, 0.036, 0.028), 0.005));
+
+                    float dArchitrave = sdTorus(p - vec3(0.0, 0.752, 0.0), vec2(0.795, 0.014));
+                    float dFrieze = max(abs(l - (0.782 + 0.0055 * smoothstep(0.15, 0.75, cos(ang * 36.0)))) - 0.028, abs(p.y - 0.780) - 0.020);
+                    float dDentils = max(abs(l - (0.802 + 0.0085 * smoothstep(-0.1, 0.25, cos(ang * 72.0)))) - 0.016, abs(p.y - 0.806) - 0.009);
+                    float a36 = mod(ang + PI / 36.0, TAU / 36.0) - PI / 36.0;
+                    float corbY = p.y - 0.824;
+                    float dCorbel = sdRoundBox(vec3(l - 0.822 - corbY * 0.45, corbY, a36 * 0.82), vec3(0.024, 0.013, 0.011), 0.003);
+                    float dCornice1 = max(abs(l - 0.816) - 0.058, abs(p.y - 0.844) - 0.013);
+                    float dCornice2 = sdTorus(p - vec3(0.0, 0.856, 0.0), vec2(0.848, 0.009));
+
+                    dEntStone = min(dEntStone, min(min(dArchitrave, dFrieze), min(dDentils, min(dCorbel, min(dCornice1, dCornice2))))) * 0.78;
+                    if (dEntStone < res.x) res = vec3(dEntStone, 3.0, 0.0);
+
+                    float cuspArchY = archY - 0.014 - 0.020 * abs(sin(zNorm * PI * 2.5)) * (1.0 - zNorm * 0.35);
+                    float dCuspBr = max(length(vec2(l - 0.76, p.y - cuspArchY)) - 0.0068, zAbs - 0.278);
+                    float ocAng = atan(ocP.y, ocP.x);
+                    float dOcWheel = max(max(min(abs(ocR - 0.024), min(abs(ocR - 0.010), abs(sin(ocAng * 3.0)) * ocR)), ocR - 0.034) - 0.004, abs(l - 0.76) - 0.013);
+
+                    vec3 lp = pa - vec3(0.755, 0.615, 0.0);
+                    float dChain = sdCapsule(pa, vec3(0.755, 0.760, 0.0), vec3(0.755, 0.648, 0.0), 0.0052);
+                    float dLanCap = max(length(lp.xz) - mix(0.034, 0.008, clamp((lp.y - 0.022) / 0.032, 0.0, 1.0)), max(0.022 - lp.y, lp.y - 0.054));
+                    float dLanBase = sdTorus(lp - vec3(0.0, -0.026, 0.0), vec2(0.024, 0.0055));
+                    float dLanDrop = sdCapsule(lp, vec3(0.0, -0.026, 0.0), vec3(0.0, -0.054, 0.0), mix(0.009, 0.003, clamp((-lp.y - 0.026) / 0.028, 0.0, 1.0)));
+                    float lanAng = mod(atan(lp.z, lp.x) + PI / 4.0, TAU / 4.0) - PI / 4.0;
+                    float dLanCage = max(length(vec2(abs(length(lp.xz) - 0.025), abs(lanAng) * 0.025)) - 0.0042, abs(lp.y) - 0.027);
+                    float dLanMetal = min(min(dChain, dLanCap), min(dLanBase, min(dLanDrop, dLanCage)));
+
+                    float a48 = mod(ang + PI / 48.0, TAU / 48.0) - PI / 48.0;
+                    float crestH = 0.058 + 0.030 * step(0.0, cos(ang * 24.0));
+                    float cyF = p.y - 0.860;
+                    float cfTaper = mix(0.009, 0.002, clamp(cyF / crestH, 0.0, 1.0)) + 0.004 * exp(-pow((cyF - crestH * 0.65) * 35.0, 2.0));
+                    float dFleuron = max(length(vec2(abs(l - 0.850), abs(a48) * 0.850)) - cfTaper, max(-cyF, cyF - crestH));
+                    float dCrestRail = sdTorus(p - vec3(0.0, 0.882, 0.0), vec2(0.850, 0.0065));
+
+                    float dEntBronze = min(min(dCuspBr, dOcWheel), min(dLanMetal, min(dFleuron * 0.78, dCrestRail))) * 0.82;
+                    if (dEntBronze < res.x) res = vec3(dEntBronze, 7.0, 0.0);
+
+                    float dLanCore = length(lp * vec3(1.15, 0.82, 1.15)) - 0.017;
+                    if (dLanCore < res.x) res = vec3(dLanCore, 6.0, -3.0);
+                } else {
+                    res.x = min(res.x, dTier3Box);
+                }
+
+                float dTier5Box = max(l - 0.94, max(0.82 - p.y, p.y - 2.10));
+                if (dTier5Box < min(res.x, 0.24)) {
+                    float dDomeBr = 1e6;
+                    if (p.y < 1.54) {
+                        float yn = clamp((p.y - 0.85) / 0.62, 0.0, 1.0);
+                        float dR = pavDomeR(yn), dShell = abs(l - dR) * 0.76;
+                        float a12 = mod(ang + PI / 12.0, TAU / 12.0) - PI / 12.0;
+                        float crocket = 0.0070 * pow(max(0.0, sin(yn * PI * 10.0)), 4.0) * smoothstep(0.0, 0.02, l - dR + 0.012);
+                        float dPrimRib = length(vec2(dShell - crocket, abs(a12) * max(l, 0.06))) - mix(0.0145, 0.0085, yn);
+                        float a12Mid = mod(ang, TAU / 12.0) - PI / 12.0;
+                        float dSecRib = length(vec2(dShell, abs(a12Mid) * max(l, 0.06))) - mix(0.0075, 0.0050, yn);
+                        float s1 = abs(fract((ang * 12.0 + yn * 11.0) / TAU) - 0.5) * (TAU / 12.0) * max(l, 0.12);
+                        float s2 = abs(fract((ang * 12.0 - yn * 11.0) / TAU) - 0.5) * (TAU / 12.0) * max(l, 0.12);
+                        float dLace = length(vec2(dShell, min(s1, s2))) - 0.0058;
+                        float a24 = mod(ang + PI / 24.0, TAU / 24.0) - PI / 24.0;
+                        float arc24Y = 0.86 + 0.088 * sqrt(max(0.0001, 1.0 - pow(clamp(abs(a24) / (PI / 24.0), 0.0, 1.0), 2.0)));
+                        float dDrumArc = max(length(vec2(dShell, p.y - arc24Y)) - 0.0055, max(0.85 - p.y, p.y - 0.96));
+                        float dCage = max(min(min(dPrimRib, dSecRib), min(dLace, dDrumArc)), max(0.85 - p.y, p.y - 1.478)) * 0.78;
+                        dDomeBr = min(dCage, min(min(sdTorus(p - vec3(0.0, 0.860, 0.0), vec2(pavDomeR(0.02), 0.014)),
+                                                     sdTorus(p - vec3(0.0, 1.015, 0.0), vec2(pavDomeR(0.26), 0.0095))),
+                                                 min(sdTorus(p - vec3(0.0, 1.170, 0.0), vec2(pavDomeR(0.52), 0.0090)),
+                                                 min(sdTorus(p - vec3(0.0, 1.325, 0.0), vec2(pavDomeR(0.77), 0.0090)),
+                                                     sdTorus(p - vec3(0.0, 1.472, 0.0), vec2(pavDomeR(1.00), 0.015))))));
+                    }
+                    if (p.y > 1.42 && l < 0.28) {
+                        float cupSec = round(ang / (TAU / 12.0)) * (TAU / 12.0);
+                        vec3 cp = p; cp.xz = rot2D(cp.xz, -cupSec);
+                        float dCupBase = sdTorus(p - vec3(0.0, 1.475, 0.0), vec2(0.145, 0.015));
+                        float dCupCol  = sdCapsule(cp, vec3(0.132, 1.48, 0.0), vec3(0.132, 1.665, 0.0), 0.0075);
+                        float cMid = mod(ang, TAU / 12.0) - PI / 12.0;
+                        float dCupArch = max(length(vec2(abs(l - 0.132), p.y - (1.62 + 0.038 * cos(cMid * 6.0)))) - 0.005, max(1.61 - p.y, p.y - 1.67));
+                        float dCupCorn = sdTorus(p - vec3(0.0, 1.672, 0.0), vec2(0.146, 0.013));
+                        float yc = clamp((p.y - 1.672) / 0.148, 0.0, 1.0);
+                        float dCupRoof = max(abs(l - (0.140 * cos(yc * 1.48) + 0.022 * sin(yc * PI) + 0.0045 * cos(ang * 12.0) * sin(yc * PI))) * 0.72 - 0.0085, max(1.672 - p.y, p.y - 1.822));
+                        vec3 spHalo = p - vec3(0.0, 1.895, 0.0); spHalo.xy = rot2D(spHalo.xy, 0.52);
+                        float dCupola = min(min(dCupBase, dCupCol), min(dCupArch, min(dCupCorn, dCupRoof)));
+                        dCupola = min(dCupola, min(min(length(p - vec3(0.0, 1.845, 0.0)) - 0.024, length(p - vec3(0.0, 1.925, 0.0)) - 0.014),
+                                               min(sdTorus(spHalo, vec2(0.056, 0.0055)), sdCapsule(p, vec3(0.0, 1.82, 0.0), vec3(0.0, 2.065, 0.0), mix(0.012, 0.002, clamp((p.y - 1.82) / 0.245, 0.0, 1.0))) * 0.80)));
+                        dDomeBr = min(dDomeBr, dCupola);
+                    }
+                    if (dDomeBr < res.x) res = vec3(dDomeBr, 7.0, 0.0);
+                } else {
+                    res.x = min(res.x, dTier5Box);
+                }
+
+                float dTier6Box = max(l - 0.44, max(-0.18 - p.y, p.y - 1.66));
+                if (dTier6Box < min(res.x, 0.24)) {
+                    vec3 bp = toBookSpace(p);
+                    float underDeskClip = bp.y + 0.022;
+
+                    if (p.y < 0.24) {
+                        float fy = clamp((p.y + 0.158) / 0.365, 0.0, 1.0);
+                        float pRad = 0.180 * exp(-fy * 4.6) + 0.046 + 0.014 * sin(fy * PI * 2.0) + 0.028 * pow(max(fy - 0.65, 0.0) / 0.35, 1.3);
+                        float dPed = max(l - (pRad + 0.0032 * cos(ang * 16.0) * sin(fy * PI)), max(-0.158 - p.y, p.y - 0.230));
+                        float vSec = round(ang / (PI * 0.5)) * (PI * 0.5);
+                        vec3 pv = p; pv.xz = rot2D(pv.xz, -vSec);
+                        float dVolute = sdRoundBox(pv - vec3(0.095 * (1.0 - fy * 0.40), 0.010, 0.0), vec3(0.048, 0.145, 0.015), 0.005);
+                        dPed = max(smin(dPed, dVolute, 0.010), underDeskClip) * 0.85;
+                        if (dPed < res.x) res = vec3(dPed, 3.0, 0.0);
+
+                        float dPedBr = min(sdTorus(p - vec3(0.0, -0.085, 0.0), vec2(0.112, 0.0075)),
+                                       min(sdTorus(p - vec3(0.0,  0.115, 0.0), vec2(0.062, 0.0070)),
+                                           sdCylinder(p - vec3(0.0, 0.165, 0.0), 0.068, 0.060)));
+                        dPedBr = min(dPedBr, sdCapsule(pv, vec3(0.048, 0.085, 0.0), vec3(0.110, 0.210, 0.0), 0.0085));
+                        dPedBr = max(dPedBr, underDeskClip);
+                        if (dPedBr < res.x) res = vec3(dPedBr, 7.0, 0.0);
+                    }
+
+                    if (length(bp) < 0.36) {
+                        float dDeskPlate = sdRoundBox(bp - vec3(0.0, -0.012, 0.0), vec3(0.178, 0.009, 0.256), 0.003);
+                        float dDeskFrame = max(sdRoundBox(bp - vec3(0.0, -0.004, 0.0), vec3(0.182, 0.007, 0.260), 0.002), -sdBox(bp, vec3(0.164, 0.04, 0.240)));
+                        float dDeskLip   = sdRoundBox(bp - vec3(0.173, 0.005, 0.0), vec3(0.007, 0.014, 0.256), 0.002);
+                        float dDeskBr = min(dDeskPlate, min(dDeskFrame, dDeskLip));
+                        if (dDeskBr < res.x) res = vec3(dDeskBr, 7.0, 0.0);
+
+                        float dCover = sdRoundBox(bp - vec3(0.0, 0.001, 0.0), vec3(0.155, 0.0045, 0.222), 0.002);
+                        if (dCover < res.x) res = vec3(dCover, 8.0, 0.0);
+
+                        float arch = bookPageArch(bp.z);
+                        float hoverLift = uHoveredBook * 0.003 * smoothstep(0.12, 0.206, bp.z);
+                        float dPageY = max(bp.y - (0.0135 + arch + hoverLift), 0.0045 - bp.y);
+                        float dPageXZ = max(abs(bp.x) - 0.145, abs(bp.z) - 0.208);
+                        float dPages = max(dPageY, dPageXZ) * 0.80;
+                        if (dPages < res.x) res = vec3(dPages, 9.0, 0.0);
+
+                        float dRibbon = sdCapsule(bp, vec3(0.146, 0.009, 0.002), vec3(0.166, 0.004, 0.008), 0.0028);
+                        if (dRibbon < res.x) res = vec3(dRibbon, 8.0, 1.0);
+                    }
+
+                    vec3 orbPos = vec3(0.0, 0.98 + sin(iTime * 1.15) * 0.016, 0.0);
+                    vec3 op = p - orbPos;
+                    if (p.y > 0.62) {
+                        float dArm = min(sdCapsule(p, vec3(0.0, 1.62, 0.0), vec3(0.0, orbPos.y + 0.16, 0.0), 0.0055),
+                                         length(p - vec3(0.0, 1.32, 0.0)) - 0.015);
+                        if (length(op) < 0.34) {
+                            vec3 r1 = op; r1.xy = rot2D(r1.xy, 0.46); r1.xz = rot2D(r1.xz, iTime * 0.48 + uRayProgress * 0.7);
+                            vec3 r2 = op; r2.yz = rot2D(r2.yz, -0.58); r2.xz = rot2D(r2.xz, -iTime * 0.36 - uRayProgress * 0.5);
+                            vec3 r3 = op; r3.xy = rot2D(r3.xy, -0.32); r3.yz = rot2D(r3.yz, 0.72); r3.xz = rot2D(r3.xz, iTime * 0.24);
+                            float bAng = mod(atan(r3.z, r3.x) + PI / 4.0, TAU / 4.0) - PI / 4.0;
+                            dArm = min(dArm, min(min(sdTorus(r1, vec2(0.185, 0.0062)), sdTorus(r2, vec2(0.232, 0.0052))),
+                                                 min(sdTorus(r3, vec2(0.278, 0.0046)), length(vec3(length(r3.xz) - 0.278, r3.y, bAng * 0.278)) - 0.011)));
+                            float py = op.y + 0.075, ynL = clamp(py / 0.15, 0.0, 1.0), rOp = length(op.xz);
+                            float aOp = mod(atan(op.z, op.x) - iTime * 0.22 + PI / 12.0, TAU / 12.0) - PI / 12.0;
+                            float dLotus = max(length(vec2(abs(rOp - (0.018 + 0.105 * pow(max(ynL, 0.0001), 0.78))), max(abs(aOp) - 0.13 * sin(ynL * PI), 0.0) * max(rOp, 0.01))) - 0.0055, max(-py, py - 0.15));
+                            float dPearl = length(op) - 0.036;
+                            float dCry = min(dLotus * 0.70, dPearl);
+                            if (dCry < res.x) res = vec3(dCry, 6.0, dPearl < dLotus * 0.70 ? -2.0 : -1.0);
+                        }
+                        if (dArm < res.x) res = vec3(dArm, 7.0, 0.0);
+                    }
+                } else {
+                    res.x = min(res.x, dTier6Box);
+                }
+
+                float dOrbGlow = length(p - vec3(0.0, 0.98, 0.0));
+                light += 0.018 * (0.65 + uHoveredPavilion * 0.65 + uRayProgress * 1.15 + uRayBurst * 1.4) * vec3(0.24, 0.56, 0.74) / (0.20 + dOrbGlow * dOrbGlow * 18.0);
+                float dLantGlow = length(pa - vec3(0.755, 0.615, 0.0));
+                light += vec3(0.95, 0.68, 0.36) * ((0.0018 + uHoveredPavilion * 0.002) / (0.016 + dLantGlow * dLantGlow * 75.0));
+                float dBookDist = length(p - vec3(0.0, 0.24, 0.0));
+                light += vec3(0.96, 0.78, 0.48) * ((0.0006 + uHoveredBook * 0.0025) / (0.05 + dBookDist * dBookDist * 55.0));
+            }
+
+            // MAIN SCENE SDF
+            vec3 map(vec3 p, int layers, inout vec3 light) {
+                float l = length(p.xz);
+                float ground = (p.y < 6.8) ? (p.y - terrainH(p, layers)) * 0.56 : 1e6;
+                vec3 res = vec3(ground, 0.0, 0.0);
+
+                if (ground < 0.72 && l > 6.2 && uInsidePav < 0.90) {
+                    vec2 rp = rot2D(p.xz, 0.63);
+                    vec2 gPos = rp * TREE_REP, id = floor(gPos) + 0.5, cellLocal = gPos - id;
+                    vec3 r = hash32(id);
+                    vec2 jitter = (r.xz - 0.5) * 0.42;
+                    vec2 treeWorldXZ = rot2D((id + jitter) / TREE_REP, -0.63);
+                    float baseTH = terrainH(vec3(treeWorldXZ.x, 0.0, treeWorldXZ.y), min(layers, 4));
+                    if ((baseTH > WATER_Y + 0.16) && (r.y < smoothstep(0.24, 0.76, fbm2(treeWorldXZ * 0.52 + vec2(3.7, -2.1))))) {
+                        float relA = atan(-treeWorldXZ.y, -treeWorldXZ.x);
+                        float nAid = PI + (2.5 - clamp(floor(2.5 - relA / GATE_STEP + 0.5), 0.0, 5.0)) * GATE_STEP;
+                        bool clearOfCauseways = !(abs(treeWorldXZ.x) > 4.2 && abs(treeWorldXZ.y) < 1.55);
+                        if (length(treeWorldXZ - vec2(cos(nAid), sin(nAid)) * GATE_R) > 1.44 && clearOfCauseways) {
+                            vec3 lp = vec3(cellLocal.x - jitter.x, (p.y - baseTH) * TREE_REP, cellLocal.y - jitter.y);
+                            float dTree = min(sdPineCone(lp, 2.4 + r.x * 1.45, 0.24 + r.z * 0.07) / TREE_REP, 0.46 / TREE_REP);
+                            if (dTree < res.x) res = vec3(dTree, 1.0, 0.0);
+                        }
+                    }
+                }
+
+                if (l > 0.25 && l < 13.0) {
+                    float relAng = atan(-p.z, -p.x);
+                    float portalIdx = clamp(floor(2.5 - relAng / GATE_STEP + 0.5), 0.0, 5.0);
+                    float aid = PI + (2.5 - portalIdx) * GATE_STEP;
+                    vec3 sp = p; sp.xz = rot2D(sp.xz, -aid);
+                    vec3 pAccent = getPortalAccent(portalIdx);
+                    float isHover  = step(abs(portalIdx - uHoveredPortal), 0.25);
+                    float isGuided = step(abs(portalIdx - uGuidedPortal), 0.25);
+
+                    vec3 q = sp - vec3(GATE_R, GATE_ELEV_Y, 0.0);
+                    float dGateBound = sdBox(q - vec3(0.0, 1.50, 0.0), vec3(0.82, 3.06, 0.98));
+                    if (dGateBound < min(res.x, 0.44) && sp.x > 7.4) {
+                        mapMountainPortal(q, portalIdx, isHover, isGuided, pAccent, res, light);
+                    } else if (sp.x > 7.0) {
+                        res.x = min(res.x, dGateBound);
+                    }
+
+                    if (isGuided > 0.5 && sp.x > 8.1 && sp.x < 11.4 && abs(sp.z) < 1.35 && p.y > 0.9 && p.y < 8.4) {
+                        float pulse = 0.72 + 0.28 * sin(iTime * 2.4);
+                        vec3 beaconCol = mix(pAccent, vec3(1.0, 0.95, 0.82), 0.55);
+                        float rad = length(vec2(q.x, q.z));
+                        float pillarMask = smoothstep(0.9, 2.3, q.y) * smoothstep(7.4, 3.2, q.y);
+                        light += beaconCol * pulse * (0.015 / (0.045 + rad * rad * 12.0)) * pillarMask;
+                        float archHaloDist = length(q - vec3(-0.18, 2.15, 0.0));
+                        light += beaconCol * pulse * (0.032 / (0.14 + archHaloDist * archHaloDist * 2.6));
+                    }
+
+                    if (uRayProgress > 0.005 && isEntrancePortal(portalIdx) && sp.x > 0.72 && sp.x < GATE_R + 0.15 && abs(sp.z) < 0.84 && p.y > 0.2 && p.y < 5.2) {
+                        float tLine = clamp((sp.x - 0.78) / (GATE_R - 0.78), 0.0, 1.0);
+                        float segMask = smoothstep((1.0 - uRayProgress) - 0.04, (1.0 - uRayProgress) + 0.06, tLine);
+                        if (segMask > 0.005) {
+                            vec3 spc = sp; spc.z = abs(spc.z);
+                            float dRay = sdCapsule(spc, vec3(0.80, 0.86, 0.04), vec3(GATE_R, GATE_ELEV_Y + 3.22, 0.65), 0.010 * segMask);
+                            if (dRay < res.x && segMask > 0.25) res = vec3(dRay, 4.0, portalIdx);
+                            light += mix(vec3(0.62, 0.76, 0.96), pAccent, 0.35) * segMask * (0.0022 / (0.012 + dRay * dRay * 75.0));
+                        }
+                    }
+                }
+
+                float dBridgeBound = sdBox(p - vec3(0.0, -0.18, 0.0), vec3(8.05, 0.44, 0.85));
+                if (dBridgeBound < min(res.x, 0.34)) mapSanctuaryCauseway(p, res, light);
+                else res.x = min(res.x, dBridgeBound);
+
+                float dPavBound = max(l - 1.30, max(-0.46 - p.y, p.y - 2.14));
+                if (dPavBound < min(res.x, 0.36)) mapLakePavilion(p, l, res, light);
+                else res.x = min(res.x, dPavBound);
+
+                return res;
+            }
+
+            vec3 getNormal(vec3 p, float d) {
+                vec3 dummyL = vec3(0.0);
+                float pf = d * (1.2 / max(iResolution.y, 480.0));
+                float h = (dot(p.xz, p.xz) < 1.8 && p.y < 2.18) ? max(0.00032, pf * 0.45) : max(0.00055, pf * 0.75);
+                vec3 n = vec3(0.0);
+                for (int i = uZero; i < 4; i++) {
+                    vec3 e = 0.5773 * (2.0 * vec3(float(((i + 3) >> 1) & 1), float((i >> 1) & 1), float(i & 1)) - 1.0);
+                    n += e * map(p + e * h, FBM_LAYERS, dummyL).x;
+                }
+                return normalize(n);
+            }
+
+            vec3 applyMicroBump(vec3 p, vec3 n, float scale, float amp, float dist) {
+                float fade = smoothstep(10.5, 1.8, dist);
+                if (fade <= 0.01) return n;
+                float e = 0.007;
+                float c  = noise3(p * scale) * 0.68 + noise3(p * scale * 2.1) * 0.32;
+                float cx = noise3((p + vec3(e, 0.0, 0.0)) * scale) * 0.68 + noise3((p + vec3(e, 0.0, 0.0)) * scale * 2.1) * 0.32;
+                float cy = noise3((p + vec3(0.0, e, 0.0)) * scale) * 0.68 + noise3((p + vec3(0.0, e, 0.0)) * scale * 2.1) * 0.32;
+                float cz = noise3((p + vec3(0.0, 0.0, e)) * scale) * 0.68 + noise3((p + vec3(0.0, 0.0, e)) * scale * 2.1) * 0.32;
+                return normalize(n - (vec3(cx - c, cy - c, cz - c) / e) * (amp * fade));
+            }
+
+            float calcAO(vec3 pos, vec3 nor, bool fineDetail) {
+                vec3 dummyL = vec3(0.0);
+                float occ = 0.0, sca = 1.0;
+                float stepBase = fineDetail ? 0.010 : 0.024, stepInc = fineDetail ? 0.034 : 0.072;
+                for (int i = uZero; i < 5; i++) {
+                    float h = stepBase + stepInc * float(i);
+                    occ += (h - map(pos + h * nor, SHADOW_FBM_LAYERS, dummyL).x) * sca;
+                    sca *= 0.70;
+                }
+                return clamp(1.0 - (fineDetail ? 3.0 : 1.85) * occ, 0.18, 1.0);
+            }
+
+            float getShadow(vec3 ro, vec3 rd, float maxt) {
+                float t = 0.048, res = 1.0;
+                vec3 dummyL = vec3(0.0);
+                for (int i = uZero; i < 28; i++) {
+                    float d = map(ro + t * rd, SHADOW_FBM_LAYERS, dummyL).x;
+                    res = min(res, 9.5 * d / t);
+                    t += clamp(d * 0.85, 0.010, 0.78);
+                    if (t > maxt || d < 0.0006 || res < 0.02) break;
+                }
+                return max(res, 0.06);
+            }
+
+            vec3 volumeColor(vec3 ro, vec3 rd, float near, float far, vec3 sunDir, vec3 col) {
+                vec3 vcol = vec3(0.0); float mask = 1.0, vstep = (far - near) / 10.0;
+                for (int i = uZero; i < 10; i++) {
+                    float t = near + float(i) * vstep;
+                    vec3 p = ro + t * rd;
+                    float dens = smoothstep(1.28, 2.33, fbm3(p / 6.2));
+                    float prev = mask; mask *= exp(-dens * vstep * 0.28);
+                    float lit = 1.35 - smoothstep(1.28, 1.93, fbm3((p - sunDir * 0.12) / 6.2));
+                    vcol += mix(vec3(0.36, 0.44, 0.54), vec3(0.95, 0.84, 0.68), clamp(lit * 0.65, 0.0, 1.0)) * sunColor * (prev - mask) * vstep * 0.58;
+                }
+                return col * mask + min(vcol, vec3(0.85));
+            }
+
+            vec3 renderPortalVista(vec2 uv, float pIdx, vec3 accent) {
+                vec2 p = (uv - 0.5) * vec2(1.0, 1.92);
+                float t = iTime * 0.28 + pIdx * 1.9;
+                float r = length(p);
+                vec2 q = vec2(
+                    fbm2(p * 2.2 + vec2(t * 0.20, -t * 0.14)),
+                    fbm2(p * 2.2 + vec2(-t * 0.16, t * 0.22))
+                );
+                vec2 w = vec2(
+                    fbm2(p * 2.8 + q * 1.45 + vec2(1.7, -t * 0.18)),
+                    fbm2(p * 2.8 + q * 1.45 + vec2(-2.3, t * 0.15))
+                );
+                float f = fbm2(p * 2.6 + w * 1.65 - vec2(0.0, t * 0.24));
+                vec3 deepCol = mix(vec3(0.015, 0.024, 0.036), accent * 0.18, 0.35);
+                vec3 midCol  = mix(accent * 0.72, vec3(0.86, 0.90, 0.94), smoothstep(0.56, 0.94, f));
+                vec3 col = mix(deepCol, midCol, smoothstep(0.16, 0.88, f));
+                col += mix(accent, vec3(0.94, 0.89, 0.78), 0.42) * exp(-r * 2.8) * (0.36 + 0.12 * sin(t * 1.6)) * smoothstep(0.25, 0.85, f);
+                return col;
+            }
+
+            vec3 acesFilm(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+
+            void mainImage(out vec4 O, in vec2 F) {
+                vec2 uv = (2.0 * F - iResolution.xy) / iResolution.y;
+                vec3 ro = uCamPos, f = normalize(uCamTarget - ro);
+                vec3 r = normalize(cross(vec3(0.0, 1.0, 0.0), f)), u = cross(f, r);
+                float focal = mix(1.02, 1.44, uInsidePav);
+                vec3 rd = normalize(f * focal + uv.x * r + uv.y * u);
+
+                if (uWarp > 0.001) {
+                    rd = normalize(rd + vec3(uv * sin(length(uv) * 10.0 - iTime * 8.0) * 0.05 * uWarp, 0.0));
+                }
+
+                bool hitWater = false;
+                float waterT = 0.0, t = 0.0;
+                vec3 p = ro, origRd = rd, light = vec3(0.0), res = vec3(0.0);
+
+                for (int i = uZero; i < MAX_ITERATIONS; i++) {
+                    if (i >= uMaxSteps) break;
+                    res = map(p, hitWater ? 4 : FBM_LAYERS, light);
+                    if (!hitWater && p.y < WATER_Y && res.y != 5.0 && rd.y < 0.0) {
+                        float dtW = (WATER_Y - p.y) / rd.y;
+                        p += rd * dtW; t += dtW; waterT = t; p.y = WATER_Y + 0.002;
+                        float ripFade = smoothstep(22.0, 2.5, waterT);
+                        float rip1 = (noise2(p.xz * 7.5 + vec2(iTime * 0.18, -iTime * 0.14)) - 0.5) * ripFade;
+                        float rip2 = (noise2(p.xz * 15.0 - vec2(iTime * 0.15, iTime * 0.19)) - 0.5) * ripFade * smoothstep(11.0, 2.0, waterT);
+                        rd = reflect(rd, normalize(vec3(rip1 * 0.016 + rip2 * 0.008, 1.0, rip2 * 0.016 - rip1 * 0.008)));
+                        hitWater = true;
+                        continue;
+                    }
+
+                    float lp2 = dot(p.xz, p.xz);
+                    bool inPavZone = (lp2 < 1.95 && p.y < 2.22);
+                    float eps = inPavZone ? 0.00034 : max(0.00048, 0.00044 * t);
+
+                    if (res.x < eps) break;
+                    bool inBridgeZone = (abs(p.z) < 0.90 && abs(p.x) < 8.0 && p.y < 0.28);
+                    bool inGateZone = (lp2 > 64.0 && lp2 < 142.0 && p.x < 2.0 && p.y < 6.2);
+                    float mul = inPavZone ? 0.48 : (inGateZone ? 0.46 : (inBridgeZone ? 0.55 : 0.74));
+                    float d = res.x * mul;
+                    if (res.y == 1.0 && lp2 < 340.0) d = min(d, 0.072);
+                    t += d; p += rd * d;
+                    if (t > MAX_DISTANCE) break;
+                }
+
+                float phi = 0.34 * TAU, the = 1.24 + (1.0 - uSunCycle) * 0.22;
+                vec3 lightDir = normalize(vec3(sin(the) * sin(phi), cos(the), sin(the) * cos(phi)));
+                float sunDot = max(dot(rd, lightDir), 0.0);
+                vec3 col = mix(skyColor * vec3(1.12, 1.06, 0.98), skyColor * vec3(0.42, 0.56, 0.82), clamp(pow(max(rd.y, 0.0001), 0.65), 0.0, 1.0));
+                col += sunColor * (pow(sunDot, 12.0) * 0.26 + pow(sunDot, 140.0) * 0.85);
+
+                if (t < MAX_DISTANCE) {
+                    float th = terrainH(p, FBM_LAYERS);
+                    vec3 rr = hash32(floor(rot2D(p.xz, 0.63) * TREE_REP) + 0.5);
+                    vec3 n = getNormal(p, t);
+                    if (res.y == 3.0 || res.y == 2.0) n = applyMicroBump(p, n, 24.0, 0.0036, t);
+                    else if (res.y == 7.0) n = applyMicroBump(p, n, 38.0, 0.0024, t);
+
+                    bool isFineMat = (res.y == 3.0 || res.y == 7.0 || res.y == 8.0 || res.y == 2.0);
+                    float ao = (res.y == 5.0 || res.y == 9.0 || res.y == 4.0) ? 1.0 : calcAO(p, n, isFineMat && t < 16.0);
+                    float sunLight = max(0.06, dot(n, lightDir));
+                    float sunShadow = (res.y == 5.0 || res.y == 4.0 || res.y == 6.0 || res.y == 9.0) ? 1.0 : getShadow(p + n * max(0.0045, 0.0018 * t), lightDir, 45.0);
+                    float skyLight = max(0.0, n.y), bounceLight = max(0.0, dot(n, -lightDir));
+                    float spec = pow(max(0.0, dot(reflect(-lightDir, n), -rd)), mix(24.0, 9.0, smoothstep(4.0, 18.0, t)));
+                    float rimFres = pow(clamp(1.0 - max(0.0, dot(n, -rd)), 0.0, 1.0), 3.0);
+
+                    if (res.y == 0.0) {
+                        float mPatch = fbm2(p.xz * 0.45);
+                        vec3 albedo = mix(vec3(0.14, 0.17, 0.20), mix(vec3(0.13, 0.21, 0.16), vec3(0.32, 0.36, 0.40), smoothstep(1.2, 4.2, p.y) * 0.65 + mPatch * 0.25), smoothstep(0.55, 0.84, n.y + (mPatch - 0.5) * 0.25));
+                        albedo *= mix(0.45, 1.0, smoothstep(WATER_Y, WATER_Y + 0.26, p.y));
+                        col = albedo * (0.28 * skyColor * (0.4 + 0.6 * skyLight) + 1.15 * sunColor * sunLight * sunShadow) * ao;
+                    } else if (res.y == 1.0) {
+                        float hTip = smoothstep(0.02, 0.34, p.y - th);
+                        vec3 treeCol = mix(vec3(0.045, 0.095, 0.082), vec3(0.11, 0.19, 0.15) + (rr.y - 0.5) * 0.04, hTip);
+                        treeCol = mix(treeCol, vec3(0.32, 0.38, 0.42), smoothstep(0.75, 1.0, hTip) * smoothstep(1.4, 3.8, p.y) * 0.45);
+                        col = treeCol * (0.30 * skyColor * (0.45 + 0.55 * skyLight) + 1.10 * sunColor * sunLight * sunShadow) * ao;
+                    } else if (res.y == 2.0) {
+                        vec3 stone = vec3(0.64, 0.63, 0.60) - vec3(noise3(p * vec3(4.5, 12.0, 4.5)) * 0.12 + noise2(p.xy * 4.5) * 0.08);
+                        stone = mix(vec3(0.26, 0.29, 0.32), stone, smoothstep(0.18, 0.78, ao));
+                        col = stone * (0.30 * skyColor * (0.45 + 0.55 * skyLight) + 1.12 * sunColor * sunLight * sunShadow) * ao + sunColor * spec * 0.15 * sunShadow;
+                        if (isEntrancePortal(res.z)) {
+                            float isH = step(abs(res.z - uHoveredPortal), 0.25);
+                            float isG = step(abs(res.z - uGuidedPortal), 0.25);
+                            float pulse = 0.65 + 0.35 * sin(iTime * 2.4);
+                            col += mix(getPortalAccent(res.z), vec3(1.0, 0.94, 0.80), 0.35) * max(isH * 0.22, isG * 0.14 * pulse);
+                        }
+                    } else if (res.y == 3.0) {
+                        vec3 marble = vec3(0.66, 0.65, 0.62) - vec3(noise3(p * vec3(5.0, 14.0, 5.0)) * 0.12 + noise3(p * 24.0) * 0.04);
+                        marble = mix(vec3(0.28, 0.31, 0.33), marble, smoothstep(0.18, 0.78, ao));
+                        marble *= mix(0.50, 1.0, smoothstep(WATER_Y, WATER_Y + 0.16, p.y));
+                        col = marble * (0.30 * skyColor * (0.45 + 0.55 * skyLight) + 1.12 * sunColor * sunLight * sunShadow) * ao;
+                        col += sunColor * spec * 0.16 * sunShadow + skyColor * rimFres * 0.11 * ao;
+                        col += vec3(0.95, 0.80, 0.52) * uHoveredPavilion * 0.12;
+                    } else if (res.y == 10.0) {
+                        float grain = noise3(p * 12.0) * 0.14 + noise2(p.xz * 4.2) * 0.10;
+                        float mossMask = smoothstep(0.58, 0.86, noise2(p.xz * 2.8)) * smoothstep(0.6, 0.9, n.y);
+                        vec3 stoneCol = mix(mix(vec3(0.36, 0.39, 0.42), vec3(0.52, 0.53, 0.52), 1.0 - grain), vec3(0.14, 0.22, 0.15), mossMask * 0.45);
+                        float wetness = mix(0.46, 1.0, smoothstep(WATER_Y, WATER_Y + 0.18, p.y));
+                        stoneCol *= wetness;
+                        col = stoneCol * (0.30 * skyColor * (0.4 + 0.6 * skyLight) + 1.12 * sunColor * sunLight * sunShadow) * ao + sunColor * spec * (0.28 + (1.0 - wetness) * 0.50) * sunShadow;
+                    } else if (res.y == 7.0) {
+                        vec3 bronze = mix(vec3(0.11, 0.10, 0.09), vec3(0.46, 0.37, 0.22), smoothstep(0.22, 0.85, skyLight + noise3(p * 16.0) * 0.22));
+                        bronze = mix(vec3(0.14, 0.27, 0.24), bronze, smoothstep(0.22, 0.72, ao));
+                        float mSpec = pow(max(dot(reflect(-lightDir, n), -rd), 0.0), mix(34.0, 12.0, smoothstep(4.0, 16.0, t)));
+                        col = bronze * (0.34 * skyColor + 1.18 * sunColor * sunLight * sunShadow) * (0.38 + 0.62 * ao);
+                        col += vec3(1.0, 0.82, 0.52) * mSpec * (0.85 * smoothstep(20.0, 3.0, t)) * sunShadow + vec3(0.55, 0.68, 0.82) * rimFres * 0.18;
+                    } else if (res.y == 8.0) {
+                        if (res.z > 0.5) {
+                            col = vec3(0.48, 0.12, 0.14) * (0.4 + 0.9 * sunColor * sunLight);
+                        } else {
+                            vec3 bp = toBookSpace(p);
+                            vec3 covCol = (abs(bp.x) > 0.132 && abs(bp.z) > 0.192) ? vec3(0.68, 0.52, 0.26) : vec3(0.07, 0.10, 0.15);
+                            col = covCol * (0.35 + 0.95 * sunColor * sunLight) * ao;
+                        }
+                    } else if (res.y == 9.0) {
+                        vec3 bp = toBookSpace(p);
+                        float arch = bookPageArch(bp.z);
+                        if (bp.y > 0.010 + arch * 0.72) {
+                            vec2 buv = vec2(clamp((bp.z / 0.208) * 0.5 + 0.5, 0.002, 0.998),
+                                            clamp((bp.x / 0.145) * 0.5 + 0.5, 0.002, 0.998));
+                            vec3 pageTex = pow(max(texture(uCodexTex, buv, -0.75).rgb, vec3(0.0)), vec3(2.2));
+                            col = pageTex * (0.76 + 0.18 * max(0.35, sunLight) + uHoveredBook * 0.08);
+                        } else {
+                            col = vec3(0.76, 0.70, 0.58) * (0.88 + 0.12 * sin(bp.y * 1200.0)) * (0.45 + 0.65 * sunColor * sunLight);
+                        }
+                    } else if (res.y == 4.0) {
+                        col = mix(vec3(0.70, 0.84, 1.0), getPortalAccent(res.z), 0.35) * (1.65 + uRayBurst * 0.9);
+                    } else if (res.y == 6.0) {
+                        if (res.z < -2.5) col = vec3(1.0, 0.74, 0.36) * 1.95;
+                        else if (res.z < -1.5) col = vec3(0.72, 0.90, 1.0) * (1.7 + uRayProgress * 1.2);
+                        else if (res.z < -0.5) col = vec3(0.38, 0.74, 0.92) * (1.25 + uRayProgress * 0.8);
+                        else {
+                            float isG = step(abs(res.z - uGuidedPortal), 0.25);
+                            float pulse = 0.70 + 0.30 * sin(iTime * 2.4);
+                            float gemGlow = isEntrancePortal(res.z) ? (1.75 + uRayProgress + isG * 1.65 * pulse) : 0.42;
+                            col = mix(getPortalAccent(res.z), vec3(1.0, 0.96, 0.86), isG * 0.55) * gemGlow;
+                        }
+                    } else if (res.y == 5.0) {
+                        float pIdx = res.z, aid = PI + (2.5 - pIdx) * GATE_STEP;
+                        bool entrance = isEntrancePortal(pIdx);
+                        vec3 lp = p; lp.xz = rot2D(lp.xz, -aid);
+                        vec3 localRd = rd; localRd.xz = rot2D(localRd.xz, -aid);
+                        vec2 suv = vec2(((localRd.x > 0.0 ? -lp.z : lp.z) / 0.368) * 0.5 + 0.5,
+                                        1.0 - clamp(((lp.y - GATE_ELEV_Y) - 0.86) / 1.85, 0.0, 1.0));
+                        vec3 pAccent = getPortalAccent(pIdx);
+                        float isH = entrance ? step(abs(pIdx - uHoveredPortal), 0.25) : 0.0;
+                        float isG = entrance ? step(abs(pIdx - uGuidedPortal), 0.25) : 0.0;
+                        float pulse = 0.70 + 0.30 * sin(iTime * 2.4);
+                        if (suv.x >= 0.0 && suv.x <= 1.0 && suv.y >= 0.0 && suv.y <= 1.0) {
+                            vec3 vista = renderPortalVista(suv, pIdx, pAccent);
+                            vec2 ed = min(suv, 1.0 - suv);
+                            float rim = smoothstep(0.08, 0.0, min(ed.x, ed.y));
+                            if (entrance) {
+                                vec3 guideCol = mix(pAccent, vec3(1.0, 0.95, 0.82), 0.55);
+                                col = vista * (1.36 + 0.48 * isH + 0.56 * isG * pulse)
+                                    + pAccent * rim * (0.32 + 0.72 * isH)
+                                    + guideCol * isG * pulse * (0.28 + 0.88 * rim);
+                            } else {
+                                col = mix(vec3(0.09, 0.13, 0.17), vista * 0.44, 0.52) + pAccent * rim * 0.16;
+                            }
+                        } else col = vec3(0.01);
+                    }
+                    if (res.y != 5.0 && res.y != 9.0 && res.y != 6.0 && res.y != 4.0) col += 0.08 * vec3(0.28, 0.22, 0.14) * bounceLight * ao;
+                }
+
+                vec2 hit = boxIntersection(ro - vec3(0.0, 8.2, 0.0), rd, vec3(200.0, 4.0, 200.0));
+                if (hit.x >= 0.0 && hit.x < t) {
+                    vec3 volCol = volumeColor(ro, rd, hit.x, min(hit.y, t), lightDir, col);
+                    col = (res.y == 5.0 || res.y == 9.0) ? mix(volCol, col, 0.96) : volCol;
+                    t = min(hit.x, t);
+                }
+
+                if (hitWater) {
+                    float wFres = 0.22 + 0.76 * pow(clamp(1.0 - max(0.0, -origRd.y), 0.0001, 1.0), 3.0);
+                    col = mix(vec3(0.018, 0.036, 0.054) * (uSunCycle * 0.7 + 0.3), col * vec3(0.68, 0.75, 0.84), wFres);
+                }
+
+                float fogT = hitWater ? min(t, waterT + 26.0) : t;
+                vec3 fog = exp2(-fogT * 0.038 * vec3(1.15, 1.32, 1.65));
+                if (res.y == 5.0 || res.y == 9.0) fog = mix(fog, vec3(1.0), 0.96);
+                col = mix(mix(skyColor * vec3(1.05, 1.02, 0.98), skyColor * 0.65, clamp(abs(origRd.y) * 1.4, 0.0, 1.0)), col, fog);
+                if (res.y != 5.0 && res.y != 9.0) col += light * (0.46 + 0.62 * smoothstep(0.95, 0.10, uSunCycle));
+
+                col = acesFilm(max(col * 1.15, vec3(0.0)));
+                col = pow(max(col, vec3(0.0001)), vec3(0.4545));
+                col = mix(col, vec3(0.90, 0.94, 0.98), uWarp * uWarp * 0.85);
+                O = vec4(col, 1.0);
+            }
+            void main() { mainImage(fragColor, gl_FragCoord.xy); }
+            `;
+
+            const imageSource = shaderHeader + `
+            float luma(vec3 rgb) { return dot(rgb, vec3(0.299, 0.587, 0.114)); }
+            void mainImage(out vec4 O, vec2 F) {
+                vec2 invRes = 1.0 / iResolution.xy, uv = F * invRes;
+                vec3 rgbM  = texture(iChannel0, uv).rgb;
+                vec3 rgbNW = texture(iChannel0, uv + vec2(-1.0, -1.0) * invRes).rgb;
+                vec3 rgbNE = texture(iChannel0, uv + vec2( 1.0, -1.0) * invRes).rgb;
+                vec3 rgbSW = texture(iChannel0, uv + vec2(-1.0,  1.0) * invRes).rgb;
+                vec3 rgbSE = texture(iChannel0, uv + vec2( 1.0,  1.0) * invRes).rgb;
+
+                float lM = luma(rgbM), lNW = luma(rgbNW), lNE = luma(rgbNE), lSW = luma(rgbSW), lSE = luma(rgbSE);
+                float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+                float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+
+                vec3 col = rgbM;
+                float edgeThresh = mix(0.0833, 0.22, uInsidePav);
+                if ((lMax - lMin) > max(0.0312, lMax * edgeThresh)) {
+                    vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), ((lNW + lSW) - (lNE + lSE)));
+                    float dirReduce = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);
+                    dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + dirReduce), vec2(-8.0), vec2(8.0)) * invRes;
+                    vec3 rgbA = 0.5 * (texture(iChannel0, uv + dir * (1.0 / 3.0 - 0.5)).rgb + texture(iChannel0, uv + dir * (2.0 / 3.0 - 0.5)).rgb);
+                    vec3 rgbB = rgbA * 0.5 + 0.25 * (texture(iChannel0, uv - dir * 0.5).rgb + texture(iChannel0, uv + dir * 0.5).rgb);
+                    float lB = luma(rgbB);
+                    vec3 fxaaCol = (lB < lMin || lB > lMax) ? rgbA : rgbB;
+                    col = mix(fxaaCol, rgbM, uInsidePav * 0.65);
+                }
+                col *= pow(clamp(smoothstep(1.08, 0.0, length(uv - 0.5)), 0.001, 1.0), 0.26);
+                O = vec4(col, 1.0);
+            }
+            void main() { mainImage(fragColor, gl_FragCoord.xy); }
+            `;
+
+            function compileShader(type, src) {
+                const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+                if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { showError('Shader compile error:\n' + gl.getShaderInfoLog(s)); return null; }
+                return s;
+            }
+            function createProgram(vsSrc, fsSrc) {
+                const vs = compileShader(gl.VERTEX_SHADER, vsSrc), fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+                if (!vs || !fs) return null;
+                const prog = gl.createProgram(); gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+                if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { showError('Program link error:\n' + gl.getProgramInfoLog(prog)); return null; }
+                return prog;
+            }
+
+            let texCodex = null, progBufferA = null, progImage = null, posBuffer = null, vao = null, fboMain = null;
+            let uLocA = null, uLocImg = null, contextLost = false;
+            let anisoExt = null, maxAniso = 1;
+
+            let dynamicScale = isSoftwareGPU ? 0.55 : (isIntegratedGPU ? 0.80 : (isWindows ? 0.92 : 1.0));
+            let perfOverride = false;
+            let maxStepsBudget = isSoftwareGPU ? 104 : (isIntegratedGPU ? 128 : 148);
+
+            function createFBO(w, h) {
+                const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                const fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+                gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+                gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+                return { fbo, tex };
+            }
+
+            function initGLResources() {
+                anisoExt = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
+                maxAniso = anisoExt ? Math.min(8, gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) : 1;
+
+                texCodex = gl.createTexture();
+                gl.bindTexture(gl.TEXTURE_2D, texCodex);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                if (anisoExt) gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, maxAniso);
+
+                progBufferA = createProgram(vsSource, bufferASource);
+                progImage = createProgram(vsSource, imageSource);
+                posBuffer = gl.createBuffer();
+                gl.bindBuffer(gl.ARRAY_BUFFER, posBuffer);
+                gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+                vao = gl.createVertexArray();
+                gl.bindVertexArray(vao); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+                uLocA = progBufferA ? {
+                    res: gl.getUniformLocation(progBufferA, 'iResolution'), time: gl.getUniformLocation(progBufferA, 'iTime'),
+                    zero: gl.getUniformLocation(progBufferA, 'uZero'), maxSteps: gl.getUniformLocation(progBufferA, 'uMaxSteps'),
+                    codex: gl.getUniformLocation(progBufferA, 'uCodexTex'), camPos: gl.getUniformLocation(progBufferA, 'uCamPos'),
+                    camTarget: gl.getUniformLocation(progBufferA, 'uCamTarget'), sunCycle: gl.getUniformLocation(progBufferA, 'uSunCycle'),
+                    hoveredPortal: gl.getUniformLocation(progBufferA, 'uHoveredPortal'), guidedPortal: gl.getUniformLocation(progBufferA, 'uGuidedPortal'),
+                    hoveredPav: gl.getUniformLocation(progBufferA, 'uHoveredPavilion'), hoveredBook: gl.getUniformLocation(progBufferA, 'uHoveredBook'),
+                    rayProgress: gl.getUniformLocation(progBufferA, 'uRayProgress'), rayBurst: gl.getUniformLocation(progBufferA, 'uRayBurst'),
+                    insidePav: gl.getUniformLocation(progBufferA, 'uInsidePav'), warp: gl.getUniformLocation(progBufferA, 'uWarp')
+                } : null;
+
+                uLocImg = progImage ? {
+                    res: gl.getUniformLocation(progImage, 'iResolution'),
+                    ch0: gl.getUniformLocation(progImage, 'iChannel0'),
+                    insidePav: gl.getUniformLocation(progImage, 'uInsidePav')
+                } : null;
+
+                resize();
+                if (window.SANCTUARY_CODEX) window.SANCTUARY_CODEX.markDirty();
+            }
+
+            function uploadCodex(canvas) {
+                if (contextLost || !texCodex) return;
+                gl.activeTexture(gl.TEXTURE1);
+                gl.bindTexture(gl.TEXTURE_2D, texCodex);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+                gl.generateMipmap(gl.TEXTURE_2D);
+            }
+
+            function resize() {
+                if (contextLost) return;
+                const dprCap = isWindows ? 1.25 : 1.35;
+                const dpr = Math.min(window.devicePixelRatio || 1, dprCap) * (perfOverride ? 0.72 : dynamicScale);
+                const maxW = perfOverride ? 1440 : (isWindows ? 1920 : 2048);
+                const rawW = window.innerWidth * dpr, rawH = window.innerHeight * dpr;
+                const ratio = Math.min(1.0, maxW / Math.max(1, rawW));
+                const nextW = Math.max(320, Math.floor(rawW * ratio));
+                const nextH = Math.max(200, Math.floor(rawH * ratio));
+                glCanvas.style.width = window.innerWidth + 'px';
+                glCanvas.style.height = window.innerHeight + 'px';
+                if (fboMain && glCanvas.width === nextW && glCanvas.height === nextH) return;
+                glCanvas.width = nextW;
+                glCanvas.height = nextH;
+                if (fboMain) { gl.deleteTexture(fboMain.tex); gl.deleteFramebuffer(fboMain.fbo); }
+                fboMain = createFBO(nextW, nextH);
+            }
+
+            let emaFrameMs = 20, lastAdjustMs = 0;
+            function reportFrameTime(dtMs, nowMs) {
+                if (perfOverride || dtMs > 250) return;
+                emaFrameMs = emaFrameMs * 0.90 + dtMs * 0.10;
+                if (nowMs - lastAdjustMs < 1400) return;
+                if (emaFrameMs > 38 && dynamicScale > 0.62) {
+                    dynamicScale = Math.max(0.62, +(dynamicScale - 0.08).toFixed(2));
+                    maxStepsBudget = Math.max(112, maxStepsBudget - 8);
+                    lastAdjustMs = nowMs;
+                    resize();
+                } else if (emaFrameMs < 17 && dynamicScale < 1.0 && !isSoftwareGPU) {
+                    dynamicScale = Math.min(1.0, +(dynamicScale + 0.06).toFixed(2));
+                    maxStepsBudget = Math.min(152, maxStepsBudget + 8);
+                    lastAdjustMs = nowMs;
+                    resize();
+                }
+            }
+
+            function togglePerfMode() {
+                perfOverride = !perfOverride;
+                maxStepsBudget = perfOverride ? 116 : 148;
+                resize();
+            }
+
+            function drawFrame(params) {
+                if (contextLost || !progBufferA || !progImage || !fboMain) return;
+                gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+                gl.useProgram(progBufferA); gl.bindFramebuffer(gl.FRAMEBUFFER, fboMain.fbo);
+                gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texCodex); gl.uniform1i(uLocA.codex, 1);
+                gl.uniform1i(uLocA.zero, 0);
+                gl.uniform1i(uLocA.maxSteps, maxStepsBudget);
+                gl.uniform3f(uLocA.res, glCanvas.width, glCanvas.height, 1.0);
+                gl.uniform1f(uLocA.time, params.time);
+                gl.uniform3f(uLocA.camPos, params.camPos[0], params.camPos[1], params.camPos[2]);
+                gl.uniform3f(uLocA.camTarget, params.camTarget[0], params.camTarget[1], params.camTarget[2]);
+                gl.uniform1f(uLocA.sunCycle, params.sunCycle);
+                gl.uniform1f(uLocA.hoveredPortal, params.hoveredPortal);
+                gl.uniform1f(uLocA.guidedPortal, params.guidedPortal);
+                gl.uniform1f(uLocA.hoveredPav, params.hoveredPav);
+                gl.uniform1f(uLocA.hoveredBook, params.hoveredBook);
+                gl.uniform1f(uLocA.rayProgress, params.rayProgress);
+                gl.uniform1f(uLocA.rayBurst, params.rayBurst);
+                gl.uniform1f(uLocA.insidePav, params.insidePav);
+                gl.uniform1f(uLocA.warp, params.warp);
+                gl.bindVertexArray(vao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+                gl.useProgram(progImage); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+                gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fboMain.tex); gl.uniform1i(uLocImg.ch0, 0);
+                gl.uniform3f(uLocImg.res, glCanvas.width, glCanvas.height, 1.0);
+                gl.uniform1f(uLocImg.insidePav, params.insidePav);
+                gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            }
+
+            glCanvas.addEventListener('webglcontextlost', (e) => {
+                e.preventDefault();
+                contextLost = true;
+            }, false);
+            glCanvas.addEventListener('webglcontextrestored', () => {
+                contextLost = false;
+                initGLResources();
+            }, false);
+
+            initGLResources();
+            return { glCanvas, resize, uploadCodex, drawFrame, reportFrameTime, togglePerfMode };
+        })();
+    </script>
+
+    <!-- SECTION 4: PUSH-IN PORTAL FRAMING + 2-LEVEL CLICK-OUTSIDE EXIT + PAIRED PROGRESSION -->
+    <script>
+        (function runSanctuaryApp() {
+            const CFG = window.SANCTUARY_CFG;
+            const CODEX = window.SANCTUARY_CODEX;
+            const GL = window.SANCTUARY_GL;
+            if (!GL) return;
+
+            const glCanvas = GL.glCanvas;
+            let state = 'INTRO';
+            let activePortal = 0, hoveredPortal = -1, hoveredPavilion = false, hoveredBook = false;
+            let guidedPortal = -1;
+            let noticeOpen = false, promptDismissed = false, promptShown = false;
+            let childSubmodalOpen = false;
+            let raysActive = false, rayProgress = 0.0, rayBurst = 0.0, insidePavAmt = 0.0;
+
+            const REST_ORBIT = 0.16, REST_ELEV = 0.34, REST_DIST = 5.45, REST_LOOKY = 0.64;
+            const INTRO_DURATION = 4.6, INTRO_START_ORBIT = -0.34, INTRO_START_ELEV = 0.56, INTRO_START_DIST = 8.40, INTRO_START_LOOKY = 1.32;
+
+            let camOrbit = INTRO_START_ORBIT, targetOrbit = REST_ORBIT;
+            let camElev  = INTRO_START_ELEV,  targetElev  = REST_ELEV;
+            let camDist  = INTRO_START_DIST,  targetDist  = REST_DIST;
+            let camLookY = INTRO_START_LOOKY, targetLookY = REST_LOOKY;
+            let sunCycle = 0.44, targetSunCycle = 0.82;
+
+            const PAV_CAM_POS = [0.375, 0.455, 0.0];
+            const PAV_CAM_TGT = [0.005, 0.214, 0.0];
+            const BRIDGE_WAYPOINT = [1.88, 0.38, 0.0];
+            let intLookX = 0.0, intLookY = 0.0, targetIntLookX = 0.0, targetIntLookY = 0.0;
+
+            let exitVantagePos = [0, 2.5, 0];
+            let exitBaseYaw = 0.0, exitBasePitch = 0.0;
+            let exitYawOff = 0.0, targetExitYawOff = 0.0;
+            let exitPitchOff = 0.0, targetExitPitchOff = 0.0;
+            let exitScrollOutAccum = 0.0;
+
+            let curCamPos = [6.40, 4.30, -2.20], curCamTarget = [0.0, 1.32, 0.0], curWarp = 0.0;
+            let transStartTime = 0, transFromPos = [0, 0, 0], transFromTarget = [0, 0, 0];
+            const PAV_TRANS_DURATION = 1.45, ENTER_PORTAL_DURATION = 1.25, EXIT_PORTAL_DURATION = 1.40, RETURN_OVERVIEW_DURATION = 1.25;
+            let lastBgDrawMs = 0, overlayCleanupTimer = null;
+
+            const openingPrompt = document.getElementById('opening-prompt');
+            const noticeOverlay = document.getElementById('notice-overlay');
+            const portalFlash = document.getElementById('portal-flash');
+            const overlayEl = document.getElementById('portal-overlay');
+            const stageFrame = document.getElementById('portal-stage-frame');
+            const portalIframe = document.getElementById('portal-iframe');
+            const portalVideo = document.getElementById('portal-video');
+            const portalVideoMissing = document.getElementById('portal-video-missing');
+            const portalVideoMissingPath = document.getElementById('portal-video-missing-path');
+
+            function revealOpeningPrompt() {
+                if (promptShown || promptDismissed) return;
+                promptShown = true; openingPrompt.classList.add('visible');
+            }
+            function dismissOpeningPrompt() {
+                if (promptDismissed) return;
+                promptDismissed = true;
+                openingPrompt.classList.remove('visible');
+                openingPrompt.classList.add('dismissed');
+            }
+            function finishIntroEarly() {
+                if (state !== 'INTRO') return;
+                targetOrbit = Math.max(-CFG.MAX_ORBIT, Math.min(CFG.MAX_ORBIT, camOrbit));
+                targetElev = camElev;
+                targetDist = Math.max(3.3, Math.min(7.2, camDist));
+                targetLookY = Math.max(0.20, Math.min(1.35, camLookY));
+                state = 'EXPLORING'; revealOpeningPrompt();
+            }
+
+            function quadBezier3(p0, p1, p2, t) {
+                const it = 1.0 - t;
+                return [
+                    it * it * p0[0] + 2.0 * it * t * p1[0] + t * t * p2[0],
+                    it * it * p0[1] + 2.0 * it * t * p1[1] + t * t * p2[1],
+                    it * it * p0[2] + 2.0 * it * t * p1[2] + t * t * p2[2]
+                ];
+            }
+
+            function computeExteriorCamera(orbit, elev, dist, lookY, t) {
+                const bt = t * 0.08;
+                const y0 = -0.1 + Math.cos(bt * 1.1) * 0.04;
+                const r0 = dist + Math.sin(bt * 1.2) * 0.08;
+                const e = elev + Math.cos(bt * 1.15) * 0.012;
+                const camY = y0 * Math.cos(e) + r0 * Math.sin(e);
+                const horizR = -y0 * Math.sin(e) + r0 * Math.cos(e);
+                const a = Math.max(-CFG.MAX_ORBIT - 0.04, Math.min(CFG.MAX_ORBIT + 0.04, orbit + Math.sin(bt) * 0.015));
+                return {
+                    pos: [Math.cos(a) * horizR, Math.max(0.28, camY), Math.sin(a) * horizR],
+                    tgt: [0.0, lookY + Math.cos(bt) * 0.015, Math.sin(bt) * 0.01]
+                };
+            }
+
+            function computePortalViewingCamera(portalIdx, t) {
+                const aid = CFG.gateIdxToAid(portalIdx);
+                const driftA = aid + Math.sin(t * 0.22) * 0.018;
+                const viewR = CFG.GATE_R - 3.65;
+                return {
+                    pos: [
+                        Math.cos(driftA) * viewR,
+                        CFG.GATE_ELEV_Y + 1.96 + Math.cos(t * 0.28) * 0.028,
+                        Math.sin(driftA) * viewR
+                    ],
+                    tgt: [
+                        Math.cos(aid) * CFG.GATE_R,
+                        CFG.GATE_ELEV_Y + 2.06,
+                        Math.sin(aid) * CFG.GATE_R
+                    ]
+                };
+            }
+
+            function computeExitLanding(exitIdx) {
+                const nextIdx = CFG.PORTALS[exitIdx].nextEntranceIndex;
+                const exitAid = CFG.gateIdxToAid(exitIdx);
+                const exitCenter = CFG.gateWorldCenter(exitIdx, CFG.GATE_R, CFG.GATE_ELEV_Y + 1.82);
+                const nextCenter = CFG.gateWorldCenter(nextIdx, CFG.GATE_R, CFG.GATE_ELEV_Y + 1.82);
+
+                const camAid = exitAid + 0.055;
+                const vantagePos = [Math.cos(camAid) * 5.35, 2.48, Math.sin(camAid) * 5.35];
+
+                const wNext = (exitIdx === 5) ? 0.94 : 0.84;
+                const lookTarget = [
+                    nextCenter[0] * wNext + exitCenter[0] * (1.0 - wNext),
+                    2.54,
+                    nextCenter[2] * wNext + exitCenter[2] * (1.0 - wNext)
+                ];
+
+                const dx = lookTarget[0] - vantagePos[0];
+                const dy = lookTarget[1] - vantagePos[1];
+                const dz = lookTarget[2] - vantagePos[2];
+                const horiz = Math.hypot(dx, dz) || 1;
+                return {
+                    pos: vantagePos,
+                    tgt: lookTarget,
+                    yaw: Math.atan2(dz, dx),
+                    pitch: Math.atan2(dy, horiz),
+                    nextIdx
+                };
+            }
+
+            function buildScreenRay(clientX, clientY) {
+                const rect = glCanvas.getBoundingClientRect();
+                const uvx = (2.0 * (clientX - rect.left) - rect.width) / rect.height;
+                const uvy = (2.0 * (rect.height - (clientY - rect.top)) - rect.height) / rect.height;
+                const ro = curCamPos;
+                const fx = curCamTarget[0] - ro[0], fy = curCamTarget[1] - ro[1], fz = curCamTarget[2] - ro[2];
+                const fl = Math.hypot(fx, fy, fz) || 1;
+                const f = [fx / fl, fy / fl, fz / fl];
+                const rl = Math.hypot(f[2], -f[0]) || 1;
+                const r = [f[2] / rl, 0, -f[0] / rl];
+                const u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
+                const focal = 1.02 + (1.44 - 1.02) * insidePavAmt;
+                const dx = f[0] * focal + uvx * r[0] + uvy * u[0];
+                const dy = f[1] * focal + uvx * r[1] + uvy * u[1];
+                const dz = f[2] * focal + uvx * r[2] + uvy * u[2];
+                const dl = Math.hypot(dx, dy, dz) || 1;
+                return { ro, rd: [dx / dl, dy / dl, dz / dl] };
+            }
+
+            function intersectAABB(ro, rd, minB, maxB) {
+                const invX = 1 / (Math.abs(rd[0]) < 1e-6 ? 1e-6 : rd[0]);
+                const invY = 1 / (Math.abs(rd[1]) < 1e-6 ? 1e-6 : rd[1]);
+                const invZ = 1 / (Math.abs(rd[2]) < 1e-6 ? 1e-6 : rd[2]);
+                const t1x = (minB[0] - ro[0]) * invX, t2x = (maxB[0] - ro[0]) * invX;
+                const t1y = (minB[1] - ro[1]) * invY, t2y = (maxB[1] - ro[1]) * invY;
+                const t1z = (minB[2] - ro[2]) * invZ, t2z = (maxB[2] - ro[2]) * invZ;
+                const tMin = Math.max(Math.min(t1x, t2x), Math.min(t1y, t2y), Math.min(t1z, t2z));
+                const tMax = Math.min(Math.max(t1x, t2x), Math.max(t1y, t2y), Math.max(t1z, t2z));
+                return (tMax > 0 && tMin <= tMax && tMin > 0.05) ? tMin : -1;
+            }
+
+            function pickExterior(clientX, clientY) {
+                const { ro, rd } = buildScreenRay(clientX, clientY);
+                let bestType = null, bestIdx = -1, bestT = 1e9;
+                const pavT = intersectAABB(ro, rd, [-1.05, -0.35, -1.05], [1.05, 2.08, 1.05]);
+                if (pavT > 0 && pavT < bestT && Math.hypot(ro[0] + rd[0] * pavT, ro[2] + rd[2] * pavT) < 1.18) {
+                    bestT = pavT; bestType = 'pavilion';
+                }
+                const frontBridgeT = intersectAABB(ro, rd, [0.95, -0.34, -0.44], [6.40, 0.08, 0.44]);
+                if (frontBridgeT > 0 && frontBridgeT < bestT) { bestT = frontBridgeT; bestType = 'pavilion'; }
+                const rearBridgeT = intersectAABB(ro, rd, [-6.40, -0.34, -0.44], [-0.95, 0.08, 0.44]);
+                if (rearBridgeT > 0 && rearBridgeT < bestT) { bestT = rearBridgeT; bestType = 'pavilion'; }
+
+                for (let i = 0; i < CFG.NUM_GATES; i++) {
+                    if (!CFG.PORTALS[i].isEntrance) continue;
+                    const aid = CFG.gateIdxToAid(i), c = Math.cos(-aid), s = Math.sin(-aid);
+                    const lro = [c * ro[0] - s * ro[2] - CFG.GATE_R, ro[1] - CFG.GATE_ELEV_Y, s * ro[0] + c * ro[2]];
+                    const lrd = [c * rd[0] - s * rd[2], rd[1], s * rd[0] + c * rd[2]];
+                    const pt = intersectAABB(lro, lrd, [-0.56, -0.40, -0.84], [0.56, 4.38, 0.84]);
+                    if (pt > 0 && pt < bestT) { bestT = pt; bestType = 'portal'; bestIdx = i; }
+                }
+                return { type: bestType, index: bestIdx };
+            }
+
+            function pickInteriorBook(clientX, clientY) {
+                const { ro, rd } = buildScreenRay(clientX, clientY);
+                const c = 0.88699492, s = 0.46177918;
+                const bx = ro[0], by = ro[1] - 0.21, bz = ro[2];
+                const bro = [c * bx - s * by, s * bx + c * by, bz];
+                const brd = [c * rd[0] - s * rd[1], s * rd[0] + c * rd[1], rd[2]];
+                return intersectAABB(bro, brd, [-0.18, -0.04, -0.26], [0.18, 0.08, 0.26]) > 0;
+            }
+
+            function enterPavilion() {
+                if (state !== 'EXPLORING' && state !== 'INTRO' && state !== 'AT_EXIT_PORTAL') return;
+                if (state === 'INTRO') { camOrbit = targetOrbit = REST_ORBIT; camElev = targetElev = REST_ELEV; camDist = targetDist = REST_DIST; camLookY = targetLookY = REST_LOOKY; }
+                dismissOpeningPrompt();
+                state = 'ENTERING_PAVILION'; hoveredPavilion = false; hoveredPortal = -1;
+                transStartTime = performance.now(); transFromPos = [...curCamPos]; transFromTarget = [...curCamTarget];
+                glCanvas.classList.remove('interactive-hover', 'grabbing');
+            }
+            function exitPavilion() {
+                if (state !== 'IN_PAVILION') return;
+                closeNotice(); state = 'EXITING_PAVILION'; hoveredBook = false;
+                if (guidedPortal < 0) guidedPortal = 0;
+                transStartTime = performance.now(); transFromPos = [...curCamPos]; transFromTarget = [...curCamTarget];
+                glCanvas.classList.remove('interactive-hover', 'in-pavilion');
+            }
+            function returnToLakeOverview() {
+                if (state !== 'AT_EXIT_PORTAL') return;
+                state = 'RETURNING_OVERVIEW';
+                transStartTime = performance.now();
+                transFromPos = [...curCamPos];
+                transFromTarget = [...curCamTarget];
+                targetOrbit = CFG.gateIdxToOrbit(guidedPortal >= 0 ? guidedPortal : 0);
+                targetElev = REST_ELEV;
+                targetDist = REST_DIST;
+                targetLookY = REST_LOOKY;
+                glCanvas.classList.remove('interactive-hover', 'grabbing');
+            }
+            function openNotice() {
+                if (state !== 'IN_PAVILION' || noticeOpen) return;
+                noticeOpen = true;
+                glCanvas.classList.remove('interactive-hover');
+                noticeOverlay.classList.add('open');
+                noticeOverlay.setAttribute('aria-hidden', 'false');
+            }
+            function closeNotice() {
+                noticeOpen = false;
+                noticeOverlay.classList.remove('open');
+                noticeOverlay.setAttribute('aria-hidden', 'true');
+            }
+
+            function enterPortal(idx) {
+                if (!CFG.PORTALS[idx] || !CFG.PORTALS[idx].isEntrance) return;
+                if (state !== 'EXPLORING' && state !== 'IN_PAVILION' && state !== 'INTRO' && state !== 'AT_EXIT_PORTAL') return;
+                if (state === 'INTRO') { camOrbit = targetOrbit = REST_ORBIT; camElev = targetElev = REST_ELEV; camDist = targetDist = REST_DIST; camLookY = targetLookY = REST_LOOKY; }
+                clearTimeout(overlayCleanupTimer);
+                dismissOpeningPrompt(); closeNotice();
+                activePortal = idx;
+                hoveredPortal = -1;
+                hoveredPavilion = false;
+                state = 'ENTERING_PORTAL';
+                transStartTime = performance.now();
+                transFromPos = [...curCamPos];
+                transFromTarget = [...curCamTarget];
+                glCanvas.classList.remove('interactive-hover', 'grabbing', 'in-pavilion');
+            }
+
+            function resetOverlayMedia() {
+                portalIframe.style.display = 'none';
+                portalIframe.src = 'about:blank';
+                portalVideo.pause();
+                portalVideo.removeAttribute('src');
+                portalVideo.load();
+                portalVideo.style.display = 'none';
+                portalVideoMissing.style.display = 'none';
+            }
+
+            portalVideo.addEventListener('error', () => {
+                if (!portalVideo.getAttribute('src')) return;
+                portalVideo.style.display = 'none';
+                portalVideoMissingPath.textContent = `PLACE LOCAL VIDEO AT: ${portalVideo.getAttribute('src')}`;
+                portalVideoMissing.style.display = 'block';
+            });
+
+            function openPortalPage(idx) {
+                state = 'INSIDE_PORTAL';
+                childSubmodalOpen = false;
+                const p = CFG.PORTALS[idx];
+                clearTimeout(overlayCleanupTimer);
+                resetOverlayMedia();
+
+                stageFrame.className = p.frameStyle;
+                overlayEl.classList.toggle('full-transparent', p.frameStyle === 'mode-transparent-page');
+
+                if (p.contentType === 'video' && p.videoSrc) {
+                    portalVideo.src = p.videoSrc;
+                    portalVideo.style.display = 'block';
+                    portalVideo.play().catch(() => {});
+                } else if (p.url) {
+                    portalIframe.src = p.url;
+                    portalIframe.style.display = 'block';
+                }
+
+                overlayEl.classList.add('open');
+                overlayEl.setAttribute('aria-hidden', 'false');
+            }
+
+            function exitToNextPortal() {
+                if (state !== 'INSIDE_PORTAL') return;
+                childSubmodalOpen = false;
+
+                portalVideo.pause();
+                try {
+                    const doc = portalIframe.contentDocument;
+                    if (doc) doc.querySelectorAll('video').forEach(v => v.pause());
+                } catch (_) {}
+
+                const exitIdx = CFG.PORTALS[activePortal].exitIndex;
+                activePortal = exitIdx;
+                const landing = computeExitLanding(exitIdx);
+                guidedPortal = landing.nextIdx;
+
+                exitVantagePos = landing.pos;
+                exitBaseYaw = landing.yaw;
+                exitBasePitch = landing.pitch;
+                exitYawOff = targetExitYawOff = 0.0;
+                exitPitchOff = targetExitPitchOff = 0.0;
+                exitScrollOutAccum = 0.0;
+
+                overlayEl.classList.remove('open');
+                overlayEl.setAttribute('aria-hidden', 'true');
+                portalFlash.classList.add('active');
+                state = 'EXITING_PORTAL';
+                transStartTime = performance.now();
+                curWarp = 0.72;
+
+                setTimeout(() => portalFlash.classList.remove('active'), 140);
+                clearTimeout(overlayCleanupTimer);
+                overlayCleanupTimer = setTimeout(() => {
+                    if (state !== 'INSIDE_PORTAL') {
+                        overlayEl.classList.remove('full-transparent');
+                        resetOverlayMedia();
+                    }
+                }, 360);
+            }
+
+            function normalizeWheelDeltaY(e) {
+                let dy = e.deltaY;
+                if (e.deltaMode === 1) dy *= 32;
+                else if (e.deltaMode === 2) dy *= 400;
+                return Math.max(-140, Math.min(140, dy));
+            }
+
+            let isDragging = false, dragMoved = 0, lastX = 0, lastY = 0;
+            openingPrompt.addEventListener('click', enterPavilion);
+            noticeOverlay.addEventListener('click', (e) => { if (e.target === noticeOverlay) closeNotice(); });
+
+            overlayEl.addEventListener('click', (e) => {
+                if (e.target !== overlayEl) return;
+                if (childSubmodalOpen && portalIframe.contentWindow) {
+                    portalIframe.contentWindow.postMessage('CLOSE_SUBMODAL', '*');
+                } else {
+                    exitToNextPortal();
+                }
+            });
+
+            window.addEventListener('message', (e) => {
+                if (e.data === 'SUBMODAL_OPEN') childSubmodalOpen = true;
+                else if (e.data === 'SUBMODAL_CLOSED') childSubmodalOpen = false;
+                else if (e.data === 'EXIT_PORTAL' && state === 'INSIDE_PORTAL' && !childSubmodalOpen) {
+                    exitToNextPortal();
+                }
+            });
+
+            glCanvas.addEventListener('pointerdown', (e) => {
+                if (noticeOpen) return;
+                if (state === 'INTRO') finishIntroEarly();
+                if (state !== 'EXPLORING' && state !== 'AT_EXIT_PORTAL') return;
+                isDragging = true; dragMoved = 0; lastX = e.clientX; lastY = e.clientY;
+                glCanvas.classList.add('grabbing');
+            });
+
+            window.addEventListener('pointermove', (e) => {
+                if (noticeOpen) return;
+                if (state === 'IN_PAVILION') {
+                    targetIntLookX = ((e.clientX / window.innerWidth) - 0.5) * 0.16;
+                    targetIntLookY = -((e.clientY / window.innerHeight) - 0.5) * 0.10;
+                    const overBook = pickInteriorBook(e.clientX, e.clientY);
+                    if (overBook !== hoveredBook) { hoveredBook = overBook; glCanvas.classList.toggle('interactive-hover', hoveredBook); }
+                    return;
+                }
+                if (state !== 'EXPLORING' && state !== 'INTRO' && state !== 'AT_EXIT_PORTAL') return;
+                if (isDragging) {
+                    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+                    dragMoved += Math.hypot(dx, dy); lastX = e.clientX; lastY = e.clientY;
+                    if (state === 'AT_EXIT_PORTAL') {
+                        targetExitYawOff   = Math.max(-1.65, Math.min(1.65, targetExitYawOff - dx * 0.0032));
+                        targetExitPitchOff = Math.max(-0.32, Math.min(0.42, targetExitPitchOff + dy * 0.0024));
+                    } else {
+                        targetOrbit = Math.max(-CFG.MAX_ORBIT, Math.min(CFG.MAX_ORBIT, targetOrbit - dx * 0.0022));
+                        targetLookY = Math.max(0.20, Math.min(1.35, targetLookY + dy * 0.0022));
+                    }
+                } else {
+                    const hit = pickExterior(e.clientX, e.clientY);
+                    const nextPortal = hit.type === 'portal' ? hit.index : -1, nextPav = hit.type === 'pavilion';
+                    if (nextPortal !== hoveredPortal || nextPav !== hoveredPavilion) {
+                        hoveredPortal = nextPortal; hoveredPavilion = nextPav;
+                        glCanvas.classList.toggle('interactive-hover', hoveredPortal >= 0 || hoveredPavilion);
+                    }
+                }
+            });
+
+            glCanvas.addEventListener('click', (e) => {
+                if (noticeOpen || state !== 'IN_PAVILION') return;
+                if (pickInteriorBook(e.clientX, e.clientY)) openNotice();
+                else exitPavilion();
+            });
+
+            window.addEventListener('pointerup', (e) => {
+                if (!isDragging) return;
+                isDragging = false; glCanvas.classList.remove('grabbing');
+                if ((state === 'EXPLORING' || state === 'INTRO' || state === 'AT_EXIT_PORTAL') && dragMoved < 7) {
+                    const hit = pickExterior(e.clientX, e.clientY);
+                    if (hit.type === 'pavilion') enterPavilion();
+                    else if (hit.type === 'portal' && hit.index >= 0) enterPortal(hit.index);
+                }
+            });
+
+            glCanvas.addEventListener('wheel', (e) => {
+                if (noticeOpen) return;
+                if (state === 'INTRO') finishIntroEarly();
+                const dy = normalizeWheelDeltaY(e);
+                if (state === 'EXPLORING') {
+                    targetDist = Math.max(3.3, Math.min(7.2, targetDist + dy * 0.0030));
+                } else if (state === 'AT_EXIT_PORTAL' && dy > 0) {
+                    exitScrollOutAccum += dy;
+                    if (exitScrollOutAccum > 180) returnToLakeOverview();
+                }
+            }, { passive: true });
+
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    if (noticeOpen) closeNotice();
+                    else if (state === 'IN_PAVILION') exitPavilion();
+                    else if (state === 'INSIDE_PORTAL') {
+                        if (childSubmodalOpen && portalIframe.contentWindow) {
+                            portalIframe.contentWindow.postMessage('CLOSE_SUBMODAL', '*');
+                        } else {
+                            exitToNextPortal();
+                        }
+                    }
+                    else if (state === 'AT_EXIT_PORTAL') returnToLakeOverview();
+                } else if (e.key === 'p' || e.key === 'P') {
+                    GL.togglePerfMode();
+                } else if (state === 'EXPLORING' || state === 'INTRO' || state === 'AT_EXIT_PORTAL') {
+                    if (e.key === ' ') { e.preventDefault(); raysActive = !raysActive; if (raysActive) rayBurst = 1.0; }
+                    else if (e.key === 'l' || e.key === 'L') targetSunCycle = targetSunCycle > 0.55 ? 0.24 : 0.82;
+                } else if (state === 'IN_PAVILION' && !noticeOpen && e.key === 'Enter') {
+                    openNotice();
+                }
+            });
+
+            let resizeTimer = null;
+            window.addEventListener('resize', () => {
+                clearTimeout(resizeTimer);
+                resizeTimer = setTimeout(() => GL.resize(), 90);
+            });
+
+            const startTime = performance.now();
+            let lastFrameMs = startTime;
+
+            function animate() {
+                requestAnimationFrame(animate);
+                if (document.hidden) return;
+
+                const now = performance.now();
+                const dtMs = Math.min(100, now - lastFrameMs);
+                lastFrameMs = now;
+                const time = (now - startTime) * 0.001;
+
+                if (CODEX.consumeCodexDirty()) GL.uploadCodex(CODEX.codexCanvas);
+
+                if (state === 'INSIDE_PORTAL') {
+                    if (now - lastBgDrawMs < 46) return;
+                    lastBgDrawMs = now;
+                } else {
+                    GL.reportFrameTime(dtMs, now);
+                }
+
+                sunCycle += (targetSunCycle - sunCycle) * 0.025;
+                const targetRay = raysActive ? 1.0 : 0.0;
+                rayProgress += (targetRay - rayProgress) * (raysActive ? 0.052 : 0.075);
+                if (Math.abs(targetRay - rayProgress) < 0.002) rayProgress = targetRay;
+                rayBurst *= 0.93;
+                insidePavAmt += (((state === 'IN_PAVILION' || state === 'ENTERING_PAVILION') ? 1.0 : 0.0) - insidePavAmt) * 0.07;
+
+                if (state === 'INTRO') {
+                    const rawP = Math.min(1.0, time / INTRO_DURATION);
+                    const ease = 1.0 - Math.pow(1.0 - rawP, 3.2);
+                    camOrbit = INTRO_START_ORBIT + (REST_ORBIT - INTRO_START_ORBIT) * ease;
+                    camElev  = INTRO_START_ELEV  + (REST_ELEV  - INTRO_START_ELEV)  * ease + Math.sin(rawP * Math.PI) * 0.035;
+                    camDist  = INTRO_START_DIST  + (REST_DIST  - INTRO_START_DIST)  * ease;
+                    camLookY = INTRO_START_LOOKY + (REST_LOOKY - INTRO_START_LOOKY) * ease;
+                    const cam = computeExteriorCamera(camOrbit, camElev, camDist, camLookY, time);
+                    curCamPos = cam.pos; curCamTarget = cam.tgt;
+                    if (rawP > 0.76) revealOpeningPrompt();
+                    if (rawP >= 1.0) { state = 'EXPLORING'; targetOrbit = REST_ORBIT; targetElev = REST_ELEV; targetDist = REST_DIST; targetLookY = REST_LOOKY; }
+                } else if (state === 'INSIDE_PORTAL') {
+                    curWarp += (0.0 - curWarp) * 0.14;
+                    const viewCam = computePortalViewingCamera(activePortal, time);
+                    curCamPos = [
+                        curCamPos[0] + (viewCam.pos[0] - curCamPos[0]) * 0.12,
+                        curCamPos[1] + (viewCam.pos[1] - curCamPos[1]) * 0.12,
+                        curCamPos[2] + (viewCam.pos[2] - curCamPos[2]) * 0.12
+                    ];
+                    curCamTarget = [
+                        curCamTarget[0] + (viewCam.tgt[0] - curCamTarget[0]) * 0.12,
+                        curCamTarget[1] + (viewCam.tgt[1] - curCamTarget[1]) * 0.12,
+                        curCamTarget[2] + (viewCam.tgt[2] - curCamTarget[2]) * 0.12
+                    ];
+                } else if (state === 'EXPLORING') {
+                    camOrbit += (targetOrbit - camOrbit) * 0.08;
+                    camElev  += (targetElev  - camElev)  * 0.07;
+                    camDist  += (targetDist  - camDist)  * 0.08;
+                    camLookY += (targetLookY - camLookY) * 0.08;
+                    curWarp  += (0.0 - curWarp) * 0.12;
+                    const cam = computeExteriorCamera(camOrbit, camElev, camDist, camLookY, time);
+                    curCamPos = cam.pos; curCamTarget = cam.tgt;
+                } else if (state === 'ENTERING_PAVILION') {
+                    const rawP = Math.min(1.0, (now - transStartTime) / (PAV_TRANS_DURATION * 1000));
+                    const ease = rawP < 0.5 ? 2 * rawP * rawP : 1 - Math.pow(-2 * rawP + 2, 2) / 2;
+                    curCamPos = quadBezier3(transFromPos, BRIDGE_WAYPOINT, PAV_CAM_POS, ease);
+                    curCamTarget = [
+                        transFromTarget[0] + (PAV_CAM_TGT[0] - transFromTarget[0]) * ease,
+                        transFromTarget[1] + (PAV_CAM_TGT[1] - transFromTarget[1]) * ease,
+                        transFromTarget[2] + (PAV_CAM_TGT[2] - transFromTarget[2]) * ease
+                    ];
+                    if (rawP >= 1.0) {
+                        state = 'IN_PAVILION'; intLookX = targetIntLookX = 0; intLookY = targetIntLookY = 0;
+                        glCanvas.classList.add('in-pavilion');
+                    }
+                } else if (state === 'IN_PAVILION') {
+                    intLookX += (targetIntLookX - intLookX) * 0.08;
+                    intLookY += (targetIntLookY - intLookY) * 0.08;
+                    curCamPos = [PAV_CAM_POS[0], PAV_CAM_POS[1] + Math.sin(time * 0.85) * 0.004 + intLookY * 0.22, PAV_CAM_POS[2] + intLookX * 0.34];
+                    curCamTarget = [PAV_CAM_TGT[0], PAV_CAM_TGT[1] + intLookY * 0.12, PAV_CAM_TGT[2] + intLookX * 0.18];
+                } else if (state === 'EXITING_PAVILION') {
+                    const rawP = Math.min(1.0, (now - transStartTime) / (PAV_TRANS_DURATION * 1000));
+                    const ease = rawP < 0.5 ? 2 * rawP * rawP : 1 - Math.pow(-2 * rawP + 2, 2) / 2;
+                    const endCam = computeExteriorCamera(camOrbit, camElev, camDist, camLookY, time);
+                    curCamPos = quadBezier3(transFromPos, BRIDGE_WAYPOINT, endCam.pos, ease);
+                    curCamTarget = [
+                        transFromTarget[0] + (endCam.tgt[0] - transFromTarget[0]) * ease,
+                        transFromTarget[1] + (endCam.tgt[1] - transFromTarget[1]) * ease,
+                        transFromTarget[2] + (endCam.tgt[2] - transFromTarget[2]) * ease
+                    ];
+                    if (rawP >= 1.0) state = 'EXPLORING';
+                } else if (state === 'ENTERING_PORTAL') {
+                    const rawP = Math.min(1.0, (now - transStartTime) / (ENTER_PORTAL_DURATION * 1000));
+                    const ease = rawP < 0.5 ? 4 * rawP * rawP * rawP : 1 - Math.pow(-2 * rawP + 2, 3) / 2;
+                    const viewCam = computePortalViewingCamera(activePortal, time);
+                    const crossesLake = (transFromPos[0] > 1.2 && viewCam.pos[0] < -1.2);
+                    const liftArc = Math.sin(rawP * Math.PI) * (crossesLake ? 1.55 : 0.36);
+
+                    curCamPos = [
+                        transFromPos[0] + (viewCam.pos[0] - transFromPos[0]) * ease,
+                        transFromPos[1] + (viewCam.pos[1] - transFromPos[1]) * ease + liftArc,
+                        transFromPos[2] + (viewCam.pos[2] - transFromPos[2]) * ease
+                    ];
+                    curCamTarget = [
+                        transFromTarget[0] + (viewCam.tgt[0] - transFromTarget[0]) * ease,
+                        transFromTarget[1] + (viewCam.tgt[1] - transFromTarget[1]) * ease,
+                        transFromTarget[2] + (viewCam.tgt[2] - transFromTarget[2]) * ease
+                    ];
+                    curWarp = 0.0;
+                    if (rawP >= 1.0) { openPortalPage(activePortal); return; }
+                } else if (state === 'EXITING_PORTAL') {
+                    const rawP = Math.min(1.0, (now - transStartTime) / (EXIT_PORTAL_DURATION * 1000));
+                    const ease = 1.0 - Math.pow(1.0 - rawP, 3.0);
+                    const aid = CFG.gateIdxToAid(activePortal);
+                    const landing = computeExitLanding(activePortal);
+
+                    const startPos = [Math.cos(aid) * (CFG.GATE_R - 0.85), CFG.GATE_ELEV_Y + 1.80, Math.sin(aid) * (CFG.GATE_R - 0.85)];
+                    const startTgt = [Math.cos(aid) * (CFG.GATE_R - 5.2),  CFG.GATE_ELEV_Y + 1.35, Math.sin(aid) * (CFG.GATE_R - 5.2)];
+                    const arcY = Math.sin(rawP * Math.PI) * 0.35;
+
+                    curCamPos = [
+                        startPos[0] + (landing.pos[0] - startPos[0]) * ease,
+                        startPos[1] + (landing.pos[1] - startPos[1]) * ease + arcY,
+                        startPos[2] + (landing.pos[2] - startPos[2]) * ease
+                    ];
+                    curCamTarget = [
+                        startTgt[0] + (landing.tgt[0] - startTgt[0]) * ease,
+                        startTgt[1] + (landing.tgt[1] - startTgt[1]) * ease,
+                        startTgt[2] + (landing.tgt[2] - startTgt[2]) * ease
+                    ];
+                    curWarp = Math.pow(1.0 - rawP, 2.4);
+                    if (rawP >= 1.0) {
+                        state = 'AT_EXIT_PORTAL';
+                        curWarp = 0.0;
+                    }
+                } else if (state === 'AT_EXIT_PORTAL') {
+                    exitYawOff   += (targetExitYawOff - exitYawOff) * 0.08;
+                    exitPitchOff += (targetExitPitchOff - exitPitchOff) * 0.08;
+                    exitScrollOutAccum *= 0.92;
+
+                    const bt = time * 0.45;
+                    const yaw   = exitBaseYaw + exitYawOff + Math.sin(bt * 0.4) * 0.012;
+                    const pitch = exitBasePitch + exitPitchOff + Math.cos(bt * 0.35) * 0.008;
+                    const lookR = 5.2;
+
+                    curCamPos = [
+                        exitVantagePos[0],
+                        exitVantagePos[1] + Math.sin(bt) * 0.025,
+                        exitVantagePos[2]
+                    ];
+                    curCamTarget = [
+                        curCamPos[0] + Math.cos(pitch) * Math.cos(yaw) * lookR,
+                        curCamPos[1] + Math.sin(pitch) * lookR,
+                        curCamPos[2] + Math.cos(pitch) * Math.sin(yaw) * lookR
+                    ];
+                } else if (state === 'RETURNING_OVERVIEW') {
+                    const rawP = Math.min(1.0, (now - transStartTime) / (RETURN_OVERVIEW_DURATION * 1000));
+                    const ease = rawP < 0.5 ? 2 * rawP * rawP : 1 - Math.pow(-2 * rawP + 2, 2) / 2;
+                    camOrbit = targetOrbit; camElev = targetElev; camDist = targetDist; camLookY = targetLookY;
+                    const endCam = computeExteriorCamera(camOrbit, camElev, camDist, camLookY, time);
+                    curCamPos = [
+                        transFromPos[0] + (endCam.pos[0] - transFromPos[0]) * ease,
+                        transFromPos[1] + (endCam.pos[1] - transFromPos[1]) * ease,
+                        transFromPos[2] + (endCam.pos[2] - transFromPos[2]) * ease
+                    ];
+                    curCamTarget = [
+                        transFromTarget[0] + (endCam.tgt[0] - transFromTarget[0]) * ease,
+                        transFromTarget[1] + (endCam.tgt[1] - transFromTarget[1]) * ease,
+                        transFromTarget[2] + (endCam.tgt[2] - transFromTarget[2]) * ease
+                    ];
+                    if (rawP >= 1.0) state = 'EXPLORING';
+                }
+
+                const showInteractive = (state === 'EXPLORING' || state === 'INTRO' || state === 'AT_EXIT_PORTAL');
+                GL.drawFrame({
+                    time, camPos: curCamPos, camTarget: curCamTarget, sunCycle,
+                    hoveredPortal: showInteractive ? hoveredPortal : (state === 'INSIDE_PORTAL' ? activePortal : -1.0),
+                    guidedPortal: guidedPortal,
+                    hoveredPav: (showInteractive && hoveredPavilion) ? 1.0 : 0.0,
+                    hoveredBook: (state === 'IN_PAVILION' && hoveredBook && !noticeOpen) ? 1.0 : 0.0,
+                    rayProgress, rayBurst, insidePav: insidePavAmt, warp: curWarp
+                });
+            }
+
+            GL.resize();
+            animate();
+        })();
+    </script>
+</body>
+</html>
